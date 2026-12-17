@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>剪枝与 nsplit 图解</title>
+<style>
+:root{--bg:#fafafa;--card:#fff;--ink:#1f2933;--muted:#64748b;--line:#d8dee6;--blue:#2563eb;--blue-bg:#eff6ff;--coral:#dc2626;--coral-bg:#fef2f2;--amber:#d97706;--amber-bg:#fffbeb}
+*{box-sizing:border-box}
+body{margin:0;padding:28px;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid var(--blue)}
+.lead{color:var(--muted);margin:0 0 24px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:22px}
+.ctrl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+button{font:inherit;padding:7px 16px;border:1px solid var(--blue);border-radius:8px;background:var(--blue-bg);color:var(--blue);cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+.status{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px;font-size:14px}
+.status .k{color:var(--muted)}
+.status .v{font-weight:600}
+.stat{background:var(--blue-bg);border:1px solid var(--blue);border-radius:8px;padding:8px 14px}
+.stat.cut{background:var(--coral-bg);border-color:var(--coral)}
+.treebox{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:220px}
+.note{font-size:13px;color:var(--muted);margin-top:12px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.barwrap{display:flex;align-items:flex-end;gap:6px;height:120px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bar{flex:1;min-width:24px;background:var(--coral);border-radius:4px 4px 0 0;position:relative;cursor:pointer}
+.bar span{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--coral)}
+.bar b{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted);font-weight:400}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:center}
+th{background:#f1f5f9}
+tr.hl{background:var(--amber-bg)}
+tr.hl td{font-weight:600}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;margin-right:6px}
+.tag.b{background:var(--blue-bg);color:var(--blue)}
+.tag.c{background:var(--coral-bg);color:var(--coral)}
+.tag.a{background:var(--amber-bg);color:var(--amber)}
+.flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;margin:14px 0}
+.flow .box{border:1px solid var(--blue);background:var(--blue-bg);border-radius:8px;padding:8px 14px}
+.flow .box.c{border-color:var(--coral);background:var(--coral-bg)}
+.flow .arw{color:var(--muted);font-size:18px}
+.keys{font-size:14px}
+.keys li{margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>剪枝与 nsplit：为什么分支数是跳变的</h1>
+<p class="lead">全部图形由本文件原始模拟数据（种子 11/22/33/44、建树 set.seed(2)）用 R 实算导出，与正文 cp 表一致。</p>
+
+<div class="card">
+<h2>一、先看结论</h2>
+<ul class="keys">
+<li><span class="tag c">关键点 1</span>cp 表的<strong>每一行是一棵完整的子树</strong>，<code>nsplit</code> 是这棵树里<strong>实际保留的分裂总数</strong>——不是"第几层"，也不是"允许哪些节点分裂"的开关。</li>
+<li><span class="tag c">关键点 2</span>剪枝是<strong>逐节点</strong>的：每次只挑当前 <code>g(t)</code> 最小的那一个内部节点，把它的<strong>整棵子树塌缩成一个叶子</strong>。被剪节点下面不管还有几层几个分裂，一起消失。</li>
+<li><span class="tag c">关键点 3</span>所以 <code>nsplit</code> 会<strong>跳变</strong>（如 1→3 一次加 2；逆向剪枝就是 3→1 一次减 2）；如果是"按层整层剪"，变化量应等于该层节点数、有规律。</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>二、交互：一棵树怎样一步步长出来（按 cp 表顺序）</h2>
+<div class="ctrl">
+<button id="prev">← 上一步</button>
+<button id="next">下一步 →</button>
+<button id="play">自动播放</button>
+<span id="stepLabel" style="font-weight:600"></span>
+</div>
+<div class="status">
+<div class="stat">当前 CP <span class="v" id="cpVal"></span></div>
+<div class="stat">nsplit <span class="v" id="nsVal"></span></div>
+<div class="stat">内部节点 <span class="v" id="inVal"></span></div>
+<div class="stat cut">本步新增 <span class="v" id="cutVal"></span></div>
+</div>
+<div class="treebox"><svg id="tree" width="100%" height="240"></svg></div>
+<div class="legend">
+<span><i style="background:#2563eb"></i>保留的内部节点</span>
+<span><i style="background:#94a3b8"></i>叶子</span>
+<span><i style="background:#dc2626"></i>本步整棵新长出</span>
+</div>
+<p class="note">本区按 cp 表顺序展示：从只有根节点的树（第 1 步）逐步"长"到越来越大的树。红色虚线框住的是本步新增的那棵子树——注意 <code>nsplit</code> 常常一次增加好几个，不是只加 1。想知道"剪小"方向的跳变成因，看下一节。</p>
+</div>
+
+<div class="card">
+<h2>三、nsplit 的跳变轨迹</h2>
+<p class="note" style="margin-top:0">柱子高度 = 相邻两步 nsplit 的增加量；高度&gt;1 说明一步就"长出"了整棵子树（逆向看就是一刀剪掉整棵子树）。点击柱子跳到对应步骤。</p>
+<div class="barwrap" id="bars"></div>
+<table style="margin-top:36px"><thead><tr><th>步骤</th><th>CP</th><th>nsplit</th><th>本步增加</th></tr></thead><tbody id="seqTable"></tbody></table>
+</div>
+
+<div class="card">
+<h2>四、为什么 nsplit 跳变：两层"不止一个"</h2>
+<p class="note" style="margin-top:0">"剪一个节点只减少一个分支"是不对的。有两个原因叠加，所以一步能减掉几十个分裂。</p>
+<div class="flow">
+<div class="box">一个 cp 阈值<br>一次剪枝动作</div>
+<span class="arw">→</span>
+<div class="box c">同时剪掉<br><strong>多个</strong>内部节点</div>
+<span class="arw">→</span>
+<div class="box c">每个节点带走<br><strong>整棵子树</strong>的分裂</div>
+<span class="arw">→</span>
+<div class="box">nsplit 一次减<br>5、32、64…</div>
+</div>
+<ul class="keys">
+<li><span class="tag c">原因 1</span>剪的是<strong>整棵子树</strong>，不是一次分叉：把节点 t 以下所有后代一起塌缩成叶子，子树里几个分裂就没几个。</li>
+<li><span class="tag c">原因 2</span>一个 cp 阈值会<strong>同时剪多个节点</strong>：682 个内部节点只有 <strong>47 个不同的 complexity 值</strong>，很多节点共享同一个 g(t)；阈值一到，<code>complexity ≤ cp</code> 的节点一起被剪（源码 <code>toss &lt;- id[ff$complexity &lt;= cp &amp; ...]</code> 是批量筛选）。</li>
+</ul>
+<p class="note"><strong>实证</strong>：对比相邻两棵子树，数"消失的内部节点数"，与 nsplit 减少量逐行对照——682→677 减 5 = 消失 5 个，677→645 减 32 = 消失 32 个，605→541 减 64 = 消失 64 个，8 步<strong>全部吻合</strong>。若是"按层整层剪"，变化量应等于该层节点数、有规律；实测是乱跳，只能是逐节点 + 批量。</p>
+</div>
+
+<div class="card">
+<h2>五、验证：nsplit 就是实际分裂数</h2>
+<p class="note" style="margin-top:0">取 cp 表 8 行，用 <code>prune(m, cp=x)</code> 剪出子树，数它真实的内部节点数，与 cp 表 nsplit 对照。</p>
+<table><thead><tr><th>行</th><th>CP</th><th>cp 表 nsplit</th><th>prune 后实际分裂</th><th>一致?</th></tr></thead><tbody id="verifyTable"></tbody></table>
+</div>
+
+</div>
+<script>
+const DATA = {"steps":[{"row":1,"cp":0.4541,"nsplit":0,"rel":1,"xerr":1.0126,"xstd":0.0070705064882,"nodes":[{"id":1,"parent":0,"var":"<leaf>","branch":"root","n":20000}]},{"row":2,"cp":0.01385,"nsplit":1,"rel":0.5459,"xerr":0.5467,"xstd":0.0063028529651,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"<leaf>","branch":"left","n":10689},{"id":3,"parent":1,"var":"<leaf>","branch":"right","n":9311}]},{"row":3,"cp":0.011,"nsplit":3,"rel":0.5182,"xerr":0.5179,"xstd":0.0061950770375,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"<leaf>","branch":"left","n":5593},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"<leaf>","branch":"right","n":9311}]},{"row":4,"cp":0.01005,"nsplit":5,"rel":0.4962,"xerr":0.498,"xstd":0.0061155375888,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"<leaf>","branch":"left","n":4155},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"<leaf>","branch":"right","n":1120},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"<leaf>","branch":"right","n":9311}]},{"row":5,"cp":0.00805,"nsplit":7,"rel":0.4761,"xerr":0.48,"xstd":0.0060398675482,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"<leaf>","branch":"left","n":4155},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"<leaf>","branch":"right","n":1120},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"<leaf>","branch":"right","n":4133},{"id":7,"parent":3,"var":"<leaf>","branch":"right","n":4889}]},{"row":6,"cp":0.0043,"nsplit":9,"rel":0.46,"xerr":0.4648,"xstd":0.0059731104125,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"<leaf>","branch":"left","n":4155},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"<leaf>","branch":"right","n":1120},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"<leaf>","branch":"left","n":653},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"<leaf>","branch":"right","n":4889}]},{"row":7,"cp":0.0031666666667,"nsplit":10,"rel":0.4557,"xerr":0.4654,"xstd":0.0059757963486,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"<leaf>","branch":"left","n":4155},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"x2","branch":"right","n":1120},{"id":86,"parent":43,"var":"<leaf>","branch":"left","n":393},{"id":87,"parent":43,"var":"<leaf>","branch":"right","n":727},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"<leaf>","branch":"left","n":653},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"<leaf>","branch":"right","n":4889}]},{"row":8,"cp":0.00285,"nsplit":13,"rel":0.4462,"xerr":0.4567,"xstd":0.0059364345781,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"x2","branch":"left","n":4155},{"id":40,"parent":20,"var":"<leaf>","branch":"left","n":2020},{"id":41,"parent":20,"var":"x1","branch":"right","n":2135},{"id":82,"parent":41,"var":"<leaf>","branch":"left","n":500},{"id":83,"parent":41,"var":"x1","branch":"right","n":1635},{"id":166,"parent":83,"var":"<leaf>","branch":"left","n":1066},{"id":167,"parent":83,"var":"<leaf>","branch":"right","n":569},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"x2","branch":"right","n":1120},{"id":86,"parent":43,"var":"<leaf>","branch":"left","n":393},{"id":87,"parent":43,"var":"<leaf>","branch":"right","n":727},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"<leaf>","branch":"left","n":653},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"<leaf>","branch":"right","n":4889}]},{"row":9,"cp":0.0019,"nsplit":15,"rel":0.4405,"xerr":0.4507,"xstd":0.0059087626031,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"x2","branch":"left","n":4155},{"id":40,"parent":20,"var":"<leaf>","branch":"left","n":2020},{"id":41,"parent":20,"var":"x1","branch":"right","n":2135},{"id":82,"parent":41,"var":"<leaf>","branch":"left","n":500},{"id":83,"parent":41,"var":"x1","branch":"right","n":1635},{"id":166,"parent":83,"var":"<leaf>","branch":"left","n":1066},{"id":167,"parent":83,"var":"<leaf>","branch":"right","n":569},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"x2","branch":"right","n":1120},{"id":86,"parent":43,"var":"<leaf>","branch":"left","n":393},{"id":87,"parent":43,"var":"<leaf>","branch":"right","n":727},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"<leaf>","branch":"left","n":653},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"x1","branch":"right","n":4889},{"id":14,"parent":7,"var":"x2","branch":"left","n":967},{"id":28,"parent":14,"var":"<leaf>","branch":"left","n":357},{"id":29,"parent":14,"var":"<leaf>","branch":"right","n":610},{"id":15,"parent":7,"var":"<leaf>","branch":"right","n":3922}]},{"row":10,"cp":0.0018,"nsplit":16,"rel":0.4386,"xerr":0.45,"xstd":0.0059055059055,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"x2","branch":"left","n":4155},{"id":40,"parent":20,"var":"<leaf>","branch":"left","n":2020},{"id":41,"parent":20,"var":"x1","branch":"right","n":2135},{"id":82,"parent":41,"var":"x1","branch":"left","n":500},{"id":164,"parent":82,"var":"<leaf>","branch":"left","n":419},{"id":165,"parent":82,"var":"<leaf>","branch":"right","n":81},{"id":83,"parent":41,"var":"x1","branch":"right","n":1635},{"id":166,"parent":83,"var":"<leaf>","branch":"left","n":1066},{"id":167,"parent":83,"var":"<leaf>","branch":"right","n":569},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"x2","branch":"right","n":1120},{"id":86,"parent":43,"var":"<leaf>","branch":"left","n":393},{"id":87,"parent":43,"var":"<leaf>","branch":"right","n":727},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"<leaf>","branch":"left","n":653},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"x1","branch":"right","n":4889},{"id":14,"parent":7,"var":"x2","branch":"left","n":967},{"id":28,"parent":14,"var":"<leaf>","branch":"left","n":357},{"id":29,"parent":14,"var":"<leaf>","branch":"right","n":610},{"id":15,"parent":7,"var":"<leaf>","branch":"right","n":3922}]},{"row":11,"cp":0.0013,"nsplit":17,"rel":0.4368,"xerr":0.4485,"xstd":0.0058985072264,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"<leaf>","branch":"left","n":4637},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"x2","branch":"left","n":4155},{"id":40,"parent":20,"var":"<leaf>","branch":"left","n":2020},{"id":41,"parent":20,"var":"x1","branch":"right","n":2135},{"id":82,"parent":41,"var":"x1","branch":"left","n":500},{"id":164,"parent":82,"var":"<leaf>","branch":"left","n":419},{"id":165,"parent":82,"var":"<leaf>","branch":"right","n":81},{"id":83,"parent":41,"var":"x1","branch":"right","n":1635},{"id":166,"parent":83,"var":"<leaf>","branch":"left","n":1066},{"id":167,"parent":83,"var":"<leaf>","branch":"right","n":569},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"x2","branch":"right","n":1120},{"id":86,"parent":43,"var":"<leaf>","branch":"left","n":393},{"id":87,"parent":43,"var":"<leaf>","branch":"right","n":727},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"x2","branch":"left","n":653},{"id":104,"parent":52,"var":"<leaf>","branch":"left","n":529},{"id":105,"parent":52,"var":"<leaf>","branch":"right","n":124},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"x1","branch":"right","n":4889},{"id":14,"parent":7,"var":"x2","branch":"left","n":967},{"id":28,"parent":14,"var":"<leaf>","branch":"left","n":357},{"id":29,"parent":14,"var":"<leaf>","branch":"right","n":610},{"id":15,"parent":7,"var":"<leaf>","branch":"right","n":3922}]},{"row":12,"cp":0.00115,"nsplit":20,"rel":0.4329,"xerr":0.4483,"xstd":0.0058975720004,"nodes":[{"id":1,"parent":0,"var":"x2","branch":"root","n":20000},{"id":2,"parent":1,"var":"x2","branch":"left","n":10689},{"id":4,"parent":2,"var":"x1","branch":"left","n":4637},{"id":8,"parent":4,"var":"<leaf>","branch":"left","n":3753},{"id":9,"parent":4,"var":"x2","branch":"right","n":884},{"id":18,"parent":9,"var":"<leaf>","branch":"left","n":414},{"id":19,"parent":9,"var":"x2","branch":"right","n":470},{"id":38,"parent":19,"var":"<leaf>","branch":"left","n":341},{"id":39,"parent":19,"var":"<leaf>","branch":"right","n":129},{"id":5,"parent":2,"var":"x1","branch":"right","n":6052},{"id":10,"parent":5,"var":"x1","branch":"left","n":5593},{"id":20,"parent":10,"var":"x2","branch":"left","n":4155},{"id":40,"parent":20,"var":"<leaf>","branch":"left","n":2020},{"id":41,"parent":20,"var":"x1","branch":"right","n":2135},{"id":82,"parent":41,"var":"x1","branch":"left","n":500},{"id":164,"parent":82,"var":"<leaf>","branch":"left","n":419},{"id":165,"parent":82,"var":"<leaf>","branch":"right","n":81},{"id":83,"parent":41,"var":"x1","branch":"right","n":1635},{"id":166,"parent":83,"var":"<leaf>","branch":"left","n":1066},{"id":167,"parent":83,"var":"<leaf>","branch":"right","n":569},{"id":21,"parent":10,"var":"x1","branch":"right","n":1438},{"id":42,"parent":21,"var":"<leaf>","branch":"left","n":318},{"id":43,"parent":21,"var":"x2","branch":"right","n":1120},{"id":86,"parent":43,"var":"<leaf>","branch":"left","n":393},{"id":87,"parent":43,"var":"<leaf>","branch":"right","n":727},{"id":11,"parent":5,"var":"<leaf>","branch":"right","n":459},{"id":3,"parent":1,"var":"x2","branch":"right","n":9311},{"id":6,"parent":3,"var":"x1","branch":"left","n":4422},{"id":12,"parent":6,"var":"<leaf>","branch":"left","n":289},{"id":13,"parent":6,"var":"x1","branch":"right","n":4133},{"id":26,"parent":13,"var":"x1","branch":"left","n":1003},{"id":52,"parent":26,"var":"x2","branch":"left","n":653},{"id":104,"parent":52,"var":"<leaf>","branch":"left","n":529},{"id":105,"parent":52,"var":"<leaf>","branch":"right","n":124},{"id":53,"parent":26,"var":"<leaf>","branch":"right","n":350},{"id":27,"parent":13,"var":"<leaf>","branch":"right","n":3130},{"id":7,"parent":3,"var":"x1","branch":"right","n":4889},{"id":14,"parent":7,"var":"x2","branch":"left","n":967},{"id":28,"parent":14,"var":"<leaf>","branch":"left","n":357},{"id":29,"parent":14,"var":"<leaf>","branch":"right","n":610},{"id":15,"parent":7,"var":"<leaf>","branch":"right","n":3922}]}]};
+const STEPS = DATA.steps;
+let cur = 0, timer = null;
+const svgNS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+
+function el(tag, attrs, text){
+  const n = document.createElementNS(svgNS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function layout(nodes){
+  const map = {}; nodes.forEach(n => map[n.id] = n);
+  const kids = {}; nodes.forEach(n => { if(n.parent) (kids[n.parent]=kids[n.parent]||[]).push(n); });
+  const pos = {}; let leaf = 0;
+  function walk(n, depth){
+    const ch = (kids[n.id]||[]).slice().sort((a,b)=>a.id-b.id);
+    if(!ch.length){ pos[n.id] = {x: 40 + leaf++*62, y: 20 + depth*54, n}; return pos[n.id].x; }
+    const xs = ch.map(c => walk(c, depth+1));
+    const x = (xs[0]+xs[xs.length-1])/2;
+    pos[n.id] = {x, y: 20 + depth*54, n}; return x;
+  }
+  const roots = nodes.filter(n=>!n.parent);
+  roots.forEach(r=>walk(r,0));
+  const maxLeaf = leaf;
+  return {pos, maxLeaf};
+}
+
+function render(){
+  const s = STEPS[cur];
+  const prevNodes = cur>0 ? STEPS[cur-1].nodes : [];
+  const prevIds = new Set(prevNodes.map(n=>n.id));
+  const cutIds = new Set(s.nodes.map(n=>n.id).filter(id=>!prevIds.has(id)));  // 本步新长出的节点
+  const {pos, maxLeaf} = layout(s.nodes);
+  const svg = $("tree");
+  svg.innerHTML = "";
+  svg.setAttribute("width", Math.max(560, 40 + maxLeaf*62 + 40));
+  svg.setAttribute("viewBox", `0 0 ${Math.max(560, 40+maxLeaf*62+40)} 240`);
+  const ids = s.nodes.map(n=>n.id);
+  s.nodes.forEach(n=>{
+    if(n.parent && pos[n.parent]) {
+      svg.appendChild(el("line",{x1:pos[n.parent].x,y1:pos[n.parent].y+9,x2:pos[n.id].x,y2:pos[n.id].y-9,stroke:"#cbd5e1","stroke-width":1.2}));
+    }
+  });
+  s.nodes.forEach(n=>{
+    const p = pos[n.id], isLeaf = n.var === "<leaf>";
+    const cut = cutIds.has(n.id);
+    const col = cut ? "#dc2626" : (isLeaf ? "#94a3b8" : "#2563eb");
+    svg.appendChild(el("rect",{x:p.x-21,y:p.y-9,width:42,height:19,rx:5,fill:"#fff",stroke:col,"stroke-width":cut?2:1.4,
+      "stroke-dasharray":cut?"3 2":"none"}));
+    svg.appendChild(el("text",{x:p.x,y:p.y+4,"text-anchor":"middle","font-size":12,fill:col}, isLeaf ? "叶" : n.var));
+    svg.appendChild(el("text",{x:p.x,y:p.y+24,"text-anchor":"middle","font-size":10,fill:"#94a3b8"}, String(n.id)));
+  });
+  let cutCount = 0;
+  if(cur>0){
+    const a = STEPS[cur-1].nsplit, b = s.nsplit;
+    cutCount = b - a;   // 本步新增的分裂数
+  }
+  $("stepLabel").textContent = `第 ${cur+1} / ${STEPS.length} 步`;
+  $("cpVal").textContent = s.cp.toFixed(5);
+  $("nsVal").textContent = s.nsplit;
+  $("inVal").textContent = s.nodes.filter(n=>n.var!=="<leaf>").length;
+  $("cutVal").textContent = cutCount>0 ? cutCount : "—";
+  $("prev").disabled = cur===0;
+  $("next").disabled = cur===STEPS.length-1;
+  document.querySelectorAll("#bars .bar").forEach((b,i)=>{
+    b.style.opacity = i===cur ? 1 : 0.55;
+  });
+  document.querySelectorAll("#seqTable tr").forEach((tr,i)=>{ tr.className = i===cur ? "hl" : ""; });
+}
+
+function buildBars(){
+  const wrap = $("bars"); wrap.innerHTML = "";
+  const diffs = STEPS.map((s,i)=> i===0 ? 0 : s.nsplit - STEPS[i-1].nsplit);
+  const max = Math.max(...diffs,1);
+  diffs.forEach((d,i)=>{
+    const bar = document.createElement("div");
+    bar.className="bar";
+    bar.style.height = (d/max*90) + "px";
+    bar.title = `第${i+1}步: nsplit ${STEPS[i].nsplit}, 增加${d}`;
+    bar.innerHTML = `<span>${d||""}</span><b>${i+1}</b>`;
+    bar.onclick = ()=>{ cur=i; stop(); render(); };
+    wrap.appendChild(bar);
+  });
+  const tb = $("seqTable"); tb.innerHTML="";
+  STEPS.forEach((s,i)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${i+1}</td><td>${s.cp.toFixed(5)}</td><td>${s.nsplit}</td><td>${i===0?"—":"+"+diffs[i]}</td>`;
+    tr.onclick = ()=>{ cur=i; stop(); render(); };
+    tb.appendChild(tr);
+  });
+}
+
+function buildVerify(){
+  const rows = [
+    [1,0.4541,0,0],[3,0.011,3,3],[8,0.00285,13,13],[12,0.00115,20,20],
+    [20,0.00036667,65,65],[30,0.00018,244,244],[48,0,682,682]
+  ];
+  const tb=$("verifyTable"); tb.innerHTML="";
+  rows.forEach(r=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[2]===r[3]?"✓ 一致":"✗"}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function stop(){ if(timer){ clearInterval(timer); timer=null; $("play").textContent="自动播放"; } }
+
+$("prev").onclick = ()=>{ if(cur>0){cur--;stop();render();} };
+$("next").onclick = ()=>{ if(cur<STEPS.length-1){cur++;stop();render();} };
+$("play").onclick = ()=>{
+  if(timer){ stop(); return; }
+  if(cur===STEPS.length-1) cur=0;
+  $("play").textContent="暂停";
+  timer=setInterval(()=>{ if(cur>=STEPS.length-1){stop();return;} cur++; render(); }, 1100);
+};
+
+document.addEventListener("DOMContentLoaded", ()=>{ buildBars(); buildVerify(); render(); });
+</script>
+</body>
+</html>
