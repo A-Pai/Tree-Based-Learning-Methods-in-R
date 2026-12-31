@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>附录 A：第一刀的总基尼怎么算</title>
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['\\(', '\\)'], ['$', '$']], displayMath: [['\\[', '\\]'], ['$$', '$$']], processEscapes: true },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+  svg: { fontCache: 'local' },
+  startup: { typeset: true }
+};
+</script>
+<script id="MathJax-script" src="mathjax/tex-svg.js"></script>
+<style>
+:root{
+  --ink:#122033;--ink-soft:#2e4259;--muted:#465a72;--line:#dbe3ec;
+  --blue:#2c6fb5;--blue-soft:#eaf2fb;--teal:#1f8a80;--teal-soft:#e6f5f2;
+  --amber:#b8860b;--amber-soft:#fdf5e2;--red:#b3402f;--red-soft:#fbecea;
+  --green:#2f7a4d;--green-soft:#eaf5ee;
+  --bg:#ffffff;--panel:#f7f9fc;--shadow:0 1px 3px rgba(22,40,63,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  line-height:1.85;font-size:16px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 26px 70px}
+header{padding:44px 0 24px;border-bottom:2px solid var(--ink)}
+.kicker{font-size:12px;letter-spacing:.14em;color:var(--blue);font-weight:700;text-transform:uppercase}
+h1{font-size:29px;margin:8px 0 10px;line-height:1.4}
+h2{font-size:21px;margin:46px 0 14px;padding-bottom:8px;border-bottom:2px solid var(--ink-soft)}
+h3{font-size:17px;margin:30px 0 10px;color:var(--ink-soft)}
+p{margin:12px 0}
+.lead{color:var(--muted);font-size:15px;margin:0}
+a{color:var(--blue)}
+.toc{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 22px;margin:22px 0}
+.toc a{display:inline-block;margin:3px 16px 3px 0;font-size:14px;text-decoration:none}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{background:var(--amber-soft);border-left:4px solid var(--amber);border-radius:6px;padding:10px 16px;margin:14px 0;font-size:14px}
+.warn{background:var(--red-soft);border-left:4px solid var(--red);border-radius:6px;padding:10px 16px;margin:14px 0;font-size:14px}
+.key{background:var(--blue-soft);border-left:4px solid var(--blue);border-radius:6px;padding:10px 16px;margin:14px 0;font-size:14px}
+.tag{display:inline-block;padding:2px 11px;border-radius:6px;font-size:15px;font-weight:700;margin-right:7px;vertical-align:baseline}
+.tag.b{background:var(--blue-soft);color:var(--blue)}
+.tag.t{background:var(--teal-soft);color:var(--teal)}
+.tag.a{background:var(--amber-soft);color:var(--amber)}
+.tag.g{background:var(--green-soft);color:var(--green)}
+figure{margin:18px 0;text-align:center}
+figure img{max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+figcaption{font-size:13px;color:var(--muted);margin-top:8px}
+.treegrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.treegrid figure{margin:0}
+@media(max-width:760px){.treegrid{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}
+caption{text-align:left;font-size:13px;color:var(--muted);margin-bottom:6px}
+th,td{border:1px solid var(--line);padding:7px 11px;text-align:center}
+th{background:#f1f5f9;font-weight:600}
+td.l,th.l{text-align:left}
+td.r{text-align:right;font-variant-numeric:tabular-nums}
+.map td,.map th{text-align:left;font-size:13.5px}
+.map td:nth-child(2){width:150px;color:var(--muted)}
+.codetbl{table-layout:fixed}
+.codetbl th:first-child,.codetbl td:first-child{width:86px;white-space:nowrap;text-align:left;color:var(--muted)}
+.codetbl th:nth-child(2),.codetbl td:nth-child(2){text-align:left}
+.codetbl td code{display:block;white-space:nowrap;overflow-x:auto;background:none;border:none;padding:0;font-size:12.5px;color:var(--ink)}
+tr.hl{background:var(--amber-soft)}
+tr.hl td{font-weight:600}
+tr.win{background:var(--blue-soft)}
+tr.gap td{background:#fff9e8;font-weight:600;color:var(--red)}
+.formula{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 18px;margin:14px 0;text-align:center;font-size:16px}
+.steps{counter-reset:st}
+.step{position:relative;padding-left:42px;margin:14px 0}
+.step:before{counter-increment:st;content:counter(st);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.step b{color:var(--ink-soft)}
+.barwrap{margin:14px 0}
+.barrow{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14px}
+.barrow .nm{width:76px;text-align:right;color:var(--muted)}
+.barrow .bar{height:20px;border-radius:4px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-size:12px;font-weight:600;min-width:40px}
+.barrow .base{background:var(--blue)}
+.barrow .cost{background:var(--teal)}
+code{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:13px}
+.foot{font-size:13px;color:var(--muted);margin-top:40px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">rpart 教程 · 03 横切专题 · 附录 A</div>
+  <h1>附录 A：第一刀的总基尼怎么算</h1>
+  <p class="lead">每种方法只挑一个属性，从它自己的参数出发，把分支后的总基尼一步步算到公式；其余属性如法炮制，15 个特征全表见 Notebook「03_横切专题.ipynb」3.1 的代码输出。</p>
+</header>
+
+<div class="toc">
+  <a href="#formula">① 公式与四步</a>
+  <a href="#base">② 基线 · V12</a>
+  <a href="#prior">③ 先验法 · V12</a>
+  <a href="#loss">④ 代价法 · V12</a>
+  <a href="#weights">⑤ 权重法 · V12</a>
+  <a href="#summary">⑥ 殊途同归：四法并排核对</a>
+</div>
+
+<h2 id="formula">① 公式与四步</h2>
+
+<p>用 <code>mlbench::HouseVotes84</code> 的 232 名议员，判党派 <b>L（民主党，124 人）</b>与 <b>H（共和党，108 人）</b>；15 个特征全是「赞成 y / 反对 n」二值，每一刀就是挑一个属性把人分成两堆，<b>没有切点要搜</b>。V4 已提前去掉——它在任何口径下都最纯，会掩盖方法差异。</p>
+
+<p>业务假设：<b>漏掉一名民主党议员（判成 H）的代价是反方向的 5 倍</b>，代价矩阵行 = 真实、列 = 预测，为 <code>[[0,5],[1,0]]</code>，即 <span class="tag a">C(L→H)=5</span><span class="tag b">C(H→L)=1</span>。这与鲍鱼例子方向相反（那边高代价在少数类 H），正因高代价压在多数类 L 上，代价敏感才有机会选出与基线<b>不同的属性</b>。</p>
+
+<div class="formula">
+  \[I_{\text{after}}(s)=\frac{W_L}{W}\,I(L)+\frac{W_R}{W}\,I(R),\qquad I=2p(1-p)\]
+</div>
+
+<p>判据只有这一句：<b>把两堆各自的不纯度 <span class="tag t">项乙</span> 按各自份量占比 <span class="tag b">项甲</span> 加权平均，取最小的一刀。</b>两个可调整项都由同一个底层量决定——<b>每条样本算几份</b>。基线、先验法、代价法、权重法递给树的参数各不相同，但进入这个公式之前，都要落到「每类每条样本算几份」上；下面一法一节，各自就地换算，不引入额外符号。四步模板如下：</p>
+
+<div class="card steps">
+  <div class="step"><b>定份数</b>：由本法的参数确定 L 类、H 类每条样本各算几份；</div>
+  <div class="step"><b>数人头</b>：填交叉表，得到 $W_L,\;W_R,\;W=W_L+W_R$；</div>
+  <div class="step"><b>称重量与看纯度</b>：$W_L/W$、$W_R/W$，以及每支内部两类占比 $p$ 对应的 $I(L)$、$I(R)$；</div>
+  <div class="step"><b>加权平均</b>：代入上式得 $I_{\text{after}}$，越小越好。</div>
+</div>
+
+<h2 id="base">② 基线 · V12</h2>
+
+<p><span class="tag b">基线</span><b>改了什么：什么都不改</b>，L、H 每条样本都算 1 份。四法统一拿 <b>V12</b> 做示例，所以先用最朴素的口径把 V12 这一刀算出来。下面这张表是<b>基础表</b>：四个原始格子 108、16、16、92（合计 $W_L=124,\;W_R=108$），后面三种方法都从它出发，格子一个不动，只改每格乘的份数。</p>
+
+<table>
+<caption>基础表：V12 原始人数交叉表（后三法都从此表展开）</caption>
+<tr><th class="l">V12 投票</th><th>L（民主党）</th><th>H（共和党）</th><th>合计</th></tr>
+<tr><td class="l">n（反对）</td><td>108</td><td>16</td><td><b>$W_L=124$</b></td></tr>
+<tr><td class="l">y（赞成）</td><td>16</td><td>92</td><td><b>$W_R=108$</b></td></tr>
+</table>
+
+<div class="card steps">
+  <div class="step"><b>定份数</b>：L 每条 1 份、H 每条 1 份。</div>
+  <div class="step"><b>数人头</b>：$W_L=124,\;W_R=108,\;W=232$。</div>
+  <div class="step"><b>称重量与看纯度</b>：$W_L/W=124/232=0.534483$、$W_R/W=108/232=0.465517$；左支 $p_L=108/124=0.870967$，$I(L)=2\times0.870967\times0.129033=0.224765$；右支 $p_L=16/108=0.148148$，$I(R)=2\times0.148148\times0.851852=0.252401$。</div>
+  <div class="step"><b>加权平均</b>：$I_{\text{after}}=0.534483\times0.224765+0.465517\times0.252401=0.120117+0.117513=\mathbf{0.237630}$。</div>
+</div>
+
+<p>这就是同一刀在等权口径下的成绩。注意它并不是基线的最终选择：同口径下 V5 的 $I_{\text{after}}=0.214455$ 更小，所以基线切 V5。<b>这张基础表与这个 0.237630，是后面三法共同的起点。</b></p>
+
+<h2 id="prior">③ 先验法 · V12</h2>
+
+<p><span class="tag b">先验法</span><b>改了什么：类先验</b>。不传时先验等于实际占比 $p_L=124/232=0.534483,\;p_H=108/232=0.465517$；这里按 5:1 调整并归一化为 $\pi=(0.851648,\;0.148352)$——树被要求相信「两类约 85:15」，尽管数据里 H 其实占 46.5%。</p>
+
+<p><b>折成每条样本几份：</b>先验是「类」的比例，要落到每条样本上，除以该类实际占比：</p>
+
+<div class="formula">
+  \[\text{L 类每条：}\frac{0.851648}{0.534483}=1.593407\text{ 份}\qquad \text{H 类每条：}\frac{0.148352}{0.465517}=0.318681\text{ 份}\]
+</div>
+
+<p>两者之比仍是 5:1；总份量 $124\times1.593407+108\times0.318681=232$，恰好没变。<b>把 ② 的基础表四个格子分别乘上这两个份数</b>（人数不动，只换乘数）：</p>
+
+<table>
+<caption>基础表 × 先验法的每类份数（L 每条 1.593407 份、H 每条 0.318681 份）</caption>
+<tr><th class="l">V12 投票</th><th>L（民主党）</th><th>H（共和党）</th><th>合计</th></tr>
+<tr><td class="l">n（反对）</td><td>$108\times1.593407=172.088$</td><td>$16\times0.318681=5.099$</td><td><b>$W_L=177.186813$</b></td></tr>
+<tr><td class="l">y（赞成）</td><td>$16\times1.593407=25.495$</td><td>$92\times0.318681=29.319$</td><td><b>$W_R=54.813187$</b></td></tr>
+</table>
+
+<div class="card steps">
+  <div class="step"><b>定份数</b>：L 每条 1.593407 份、H 每条 0.318681 份。</div>
+  <div class="step"><b>数人头</b>：$W_L=172.088+5.099=177.186813$，$W_R=25.495+29.319=54.813187$，$W=232$。</div>
+  <div class="step"><b>称重量与看纯度</b>：$W_L/W=177.186813/232=0.763736$、$W_R/W=0.236264$；左支 $p_L=172.088/177.187=0.971223$，$I(L)=2\times0.971223\times0.028777=0.055898$；右支 $p_L=25.495/54.813=0.465116$，$I(R)=2\times0.465116\times0.534884=0.497566$。</div>
+  <div class="step"><b>加权平均</b>：$I_{\text{after}}=0.763736\times0.055898+0.236264\times0.497566=0.042691+0.117557=\mathbf{0.160248}$。</div>
+</div>
+
+<p>最值得看的是左支：<b>没有一个人被搬走</b>，仍是 108 个 L 和 16 个 H，但份数从 $108:16$ 变成 $172.088:5.099$，L 的占比由 87.1% 升到 97.1%，$I(L)$ 从基线的 0.224765 降到 0.055898；同时左支更重（0.763736）、右支更轻（0.236264）。<b>公式结构一个字没改，变的是每条样本的份数。</b></p>
+
+<h2 id="loss">④ 代价法 · V12</h2>
+
+<p><span class="tag t">代价法</span><b>改了什么：损失矩阵</b> <code>matrix(c(0,5,1,0), 2, byrow=TRUE)</code>。行和是 $(5,1)$：真实为 L 的那一行累计代价 5，真实为 H 的那行是 1。按实际占比折算平均代价</p>
+
+<div class="formula">
+  \[\bar c=5\times\frac{124}{232}+1\times\frac{108}{232}=3.137931\]
+</div>
+
+<p><b>折成每条样本几份：</b>行和除以平均代价：</p>
+
+<div class="formula">
+  \[\text{L 类每条：}\frac{5}{3.137931}=1.593407\text{ 份}\qquad \text{H 类每条：}\frac{1}{3.137931}=0.318681\text{ 份}\]
+</div>
+
+<p>与先验法逐位相同，所以<b>基础表上乘的是同一组份数</b>，四格结果与 ③ 逐位相同，四步照搬：$W_L=177.186813$、$W_R=54.813187$、$W=232$，$W_L/W=0.763736$、$I(L)=0.055898$、$I(R)=0.497566$，<b>$I_{\text{after}}=\mathbf{0.160248}$</b>。</p>
+
+<div class="warn">
+  <b>一个易踩的坑：</b>代价法下 <code>frame$yval2</code> 显示的仍是原始人数与经验概率（左叶 108 / 16），看上去与先验法不同；评分用的是代价加权后的份数。<b>别拿 <code>yval2</code> 里的经验概率手算</b>，要用上面折出的每类份数。本附录只讨论第一刀的评分公式；<code>loss</code> 还会影响叶子类标号与 1-SE 剪枝，那部分不在范围内。
+</div>
+
+<h2 id="weights">⑤ 权重法 · V12</h2>
+
+<p><span class="tag g">权重法</span><b>改了什么：直接给每条样本份数</b>，<code>weights = ifelse(Rings=="L", 5, 1)</code>——不需要从先验或损失折算，L 每条 5 份、H 每条 1 份。<b>仍从 ② 的基础表出发</b>，四个原始格子分别乘上 5 或 1：</p>
+
+<table>
+<caption>基础表 × 权重法的每类份数（L 每条 5 份、H 每条 1 份）</caption>
+<tr><th class="l">V12 投票</th><th>L（加权）</th><th>H（加权）</th><th>合计</th></tr>
+<tr><td class="l">n（反对）</td><td>$108\times5=540$</td><td>$16\times1=16$</td><td><b>$W_L=556$</b></td></tr>
+<tr><td class="l">y（赞成）</td><td>$16\times5=80$</td><td>$92\times1=92$</td><td><b>$W_R=172$</b></td></tr>
+</table>
+
+<div class="card steps">
+  <div class="step"><b>定份数</b>：L 每条 5 份、H 每条 1 份。</div>
+  <div class="step"><b>数人头</b>：$W_L=556,\;W_R=172,\;W=728$。</div>
+  <div class="step"><b>称重量与看纯度</b>：$W_L/W=556/728=0.763736$、$W_R/W=172/728=0.236264$；左支 $p_L=540/556=0.971223$，$I(L)=0.055898$；右支 $p_L=80/172=0.465116$，$I(R)=0.497566$。</div>
+  <div class="step"><b>加权平均</b>：$I_{\text{after}}=0.763736\times0.055898+0.236264\times0.497566=\mathbf{0.160248}$。</div>
+</div>
+
+<p>总份量从 232 抬到 728，是它与前两法唯一的表面差别；但 $556:172$ 与 $177.187:54.813$ 同乘了 $3.137931$，公式里只用比值，整体缩放原地抵消，成绩分毫不差。</p>
+
+<h2 id="summary">⑥ 殊途同归：四法并排核对</h2>
+
+<p><b>先验法、代价法、权重法从三个不同入口进来，在同一张基础表的 V12 上给出逐格相同的 $I_{\text{after}}=0.160248$——三者实际上是殊途同归。</b>四法都从 ② 的基础表出发、走完同一套四步，唯一变化的是「L / H 每条样本几份」，抄成一张表就能直接横向比：</p>
+
+<table>
+<caption>四棵树的第一刀（每个数字都能在 ②–⑤ 找到出处）</caption>
+<tr><th class="l">方法</th><th>示例属性</th><th>L / H 每条份数</th><th>$W_L$</th><th>$W_R$</th><th>$W$</th><th>$W_L/W$</th><th>$I(L)$</th><th>$I(R)$</th><th>$I_{\text{after}}$</th></tr>
+<tr><td class="l">基线</td><td>V12</td><td>1 / 1</td><td>124</td><td>108</td><td>232</td><td>0.534483</td><td>0.224765</td><td>0.252401</td><td><b>0.237630</b></td></tr>
+<tr class="hl"><td class="l">先验法</td><td>V12</td><td>1.593407 / 0.318681</td><td>177.186813</td><td>54.813187</td><td>232</td><td>0.763736</td><td>0.055898</td><td>0.497566</td><td><b>0.160248</b></td></tr>
+<tr class="hl"><td class="l">代价法</td><td>V12</td><td>1.593407 / 0.318681</td><td>177.186813</td><td>54.813187</td><td>232</td><td>0.763736</td><td>0.055898</td><td>0.497566</td><td><b>0.160248</b></td></tr>
+<tr class="hl"><td class="l">权重法</td><td>V12</td><td>5 / 1</td><td>556</td><td>172</td><td>728</td><td>0.763736</td><td>0.055898</td><td>0.497566</td><td><b>0.160248</b></td></tr>
+</table>
+
+<div class="key">
+  <b>🔑 殊途同归：三条路，同一个落点</b>
+  <p><b>殊途</b>——填进 <code>rpart()</code> 的东西外形毫不相干：先验法调类先验 $\pi=(0.851648,\;0.148352)$；代价法给损失矩阵 <code>[[0,5],[1,0]]</code>；权重法直接给每条样本写 <code>weights=(5,1)</code>。三者走的是三条不同的参数通道。</p>
+  <p><b>同归</b>——落到 ② 的基础表上，它们都只是「L 每条几份、H 每条几份」：先验法与代价法同为 <code>1.593407 / 0.318681</code>，权重法的 <code>5 / 1</code> 只是同乘了全局常数 $3.137931$。评分公式只用 $W_L/W$、$W_R/W$ 这类<b>比值</b>，整体缩放原地抵消，于是 $W_L/W$、$I(L)$、$I(R)$ 与 $I_{\text{after}}=0.160248$ 逐格相同，三法对 V12 这一刀的评分完全一致，必然一起选 V12。</p>
+  <p><b>边界</b>——这里的「同归」指<b>第一刀的评分公式</b>；进入 1-SE 剪枝后，三法按各自的 <code>xerror</code> 尺度取 <code>cp</code>，树结构仍会分叉，详见 Notebook 3.1.1。</p>
+</div>
+
+<p><b>再与基线对照：</b>同一属性 V12 下，基线是 0.237630，代价口径降到 0.160248。至于各法最终切哪一刀：等权下 V5（0.214455）< V12（0.237630），所以基线选 V5；代价口径下 V12（0.160248）< V5（0.168734），所以三法齐切 V12。</p>
+
+<div class="note">
+  <b>其余属性如法炮制：</b>把每个属性的两堆交叉表按同一套四步代入 <span class="formula" style="display:inline;padding:2px 8px">\(I_{\text{after}}(s)=\frac{W_L}{W}I(L)+\frac{W_R}{W}I(R)\)</span>，取最小者即为首刀。15 个特征在两种口径下的完整取值见 Notebook「03_横切专题.ipynb」3.1 的代码输出，本附录不再重排。
+</div>
+
+<p class="foot">本附录对应 Notebook「03_横切专题.ipynb」3.1 代价敏感章节。数字由 R 4.5.0 + rpart 4.1.24 + rpart.plot 3.1.2 实算导出（seed = 22，<code>cp=1e-5, maxdepth=1, xval=0</code>），与正文表格逐位一致；$I$ 均按 $2pq$ 计，四舍五入到 6 位小数。全文以分支后的总基尼为唯一判据；<code>rpart</code> 输出里的 improve 与本附录的 $I_{\text{after}}$ 在同一行内单调对应，需要和软件对账时可相互换算，但不参与这里的推理。</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生存分析的原理 · 从"什么时候发生"讲起</title>
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)'], ['$', '$']],
+    displayMath: [['\\[', '\\]'], ['$$', '$$']],
+    processEscapes: true
+  },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+  svg: { fontCache: 'local' },
+  startup: { typeset: true }
+};
+</script>
+<script id="MathJax-script" src="mathjax/tex-svg.js"></script>
+<style>
+  :root{
+    --ink:#122033; --ink-soft:#2e4259; --muted:#465a72;
+    --blue:#2c6fb5; --blue-soft:#eaf2fb; --teal:#1f8a80; --teal-soft:#e6f5f2;
+    --amber:#b8860b; --amber-soft:#fdf5e2; --red:#b3402f; --red-soft:#fbecea;
+    --line:#dbe3ec; --bg:#ffffff; --panel:#f7f9fc; --shadow:0 1px 3px rgba(22,40,63,.08);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.85;font-size:17px;padding-left:240px}
+  html{scroll-behavior:smooth}
+  .wrap{max-width:900px;margin:0 auto;padding:0 32px 80px}
+  header{padding:48px 0 28px;border-bottom:2px solid var(--ink)}
+  .kicker{font-size:13px;letter-spacing:.12em;color:var(--blue);font-weight:600;text-transform:uppercase}
+  h1{font-size:31px;margin:8px 0 10px;line-height:1.4}
+  h2{font-size:23px;margin:50px 0 16px;padding-bottom:9px;border-bottom:2px solid var(--ink-soft)}
+  p{margin:13px 0}
+  .lead{font-size:18.5px;color:var(--ink-soft);font-weight:500}
+  .conclusion{background:var(--teal-soft);border-left:4px solid var(--teal);
+    padding:14px 18px;border-radius:0 8px 8px 0;margin:18px 0;font-weight:600}
+  .claim{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:18px 22px;margin:18px 0;box-shadow:var(--shadow)}
+  .claim .tag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--ink);
+    padding:2px 10px;border-radius:20px;margin-bottom:8px}
+  .formula{background:var(--panel);border-radius:8px;padding:10px 16px;margin:14px 0;
+    overflow-x:auto;text-align:center}
+  .note{font-size:15px;color:var(--ink-soft);font-weight:500;margin:10px 0}
+  .claim .note{background:#fff;border-left:4px solid var(--amber);
+    padding:10px 14px;border-radius:0 6px 6px 0;color:var(--ink);
+    font-size:15.5px;font-weight:600;line-height:1.7}
+  .figure{margin:20px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+  .figure > svg{display:block;width:100%;height:auto}
+  .figcap mjx-container{margin:0 2px}
+  .figcap{font-size:14.5px;color:var(--ink-soft);font-weight:500;padding:12px 16px;background:var(--panel);
+    border-top:1px solid var(--line)}
+  .figcap b{color:var(--ink);font-weight:700}
+  .obs{background:var(--blue-soft);border-radius:10px;padding:16px 20px;margin:18px 0}
+  .obs .tag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--blue);
+    padding:2px 10px;border-radius:20px;margin-bottom:8px}
+  .warn{background:var(--amber-soft);border-radius:10px;padding:16px 20px;margin:18px 0}
+  .warn .tag{font-weight:700;color:var(--amber)}
+  .plain{background:var(--teal-soft);border-radius:10px;padding:18px 22px;margin:22px 0}
+  .plain .tag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--teal);
+    padding:2px 10px;border-radius:20px;margin-bottom:8px}
+  .plain p{margin:11px 0}
+  .story{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);
+    border-radius:0 10px 10px 0;padding:16px 20px;margin:18px 0}
+  .story .tag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--blue);
+    padding:2px 10px;border-radius:20px;margin-bottom:8px}
+  nav.toc{position:fixed;top:0;left:0;bottom:0;width:240px;overflow-y:auto;z-index:10;
+    background:var(--panel);border-right:1px solid var(--line);padding:26px 14px}
+  nav.toc .nav-title{font-size:12px;letter-spacing:.12em;color:var(--muted);font-weight:700;
+    text-transform:uppercase;padding:0 10px 10px}
+  nav.toc a{display:block;font-size:13.5px;font-weight:600;color:var(--ink-soft);
+    text-decoration:none;padding:7px 10px;border-radius:6px;margin:1px 0;line-height:1.35}
+  nav.toc a:hover{background:var(--blue-soft);color:var(--blue)}
+  nav.toc a.active{background:var(--blue);color:#fff}
+  @media(max-width:820px){
+    body{padding-left:0}
+    nav.toc{position:static;width:auto;height:auto;border-right:none;border-bottom:1px solid var(--line);
+      padding:10px 12px;white-space:nowrap;overflow-x:auto}
+    nav.toc .nav-title{display:none}
+    nav.toc a{display:inline-block;margin-right:6px}
+  }
+  table{border-collapse:collapse;width:100%;margin:16px 0;font-size:15px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:center}
+  th{background:var(--panel);font-weight:600}
+  tr.contig{background:var(--teal-soft)}
+  footer{margin-top:50px;padding-top:20px;border-top:1px solid var(--line);
+    font-size:14.5px;color:var(--ink-soft)}
+  code{background:var(--panel);padding:1px 6px;border-radius:4px;font-size:.92em}
+  .codeblock{background:#122033;color:#e6edf5;border-radius:8px;padding:14px 18px;margin:14px 0;
+    overflow-x:auto;font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:13.5px;line-height:1.7}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:18px 0;font-weight:600}
+  .chain .node{background:var(--blue-soft);color:var(--ink);padding:8px 14px;border-radius:8px;font-size:14.5px}
+  .chain .node.hl{background:var(--teal-soft);border:1px solid var(--teal)}
+  .chain .arw{color:var(--blue);font-size:17px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">rpart · method = "exp" · 生存分析原理</div>
+  <h1>生存分析的原理<br>——从"什么时候发生"讲起</h1>
+  <p class="lead">生活里有这样一类问题：灯泡什么时候烧坏、病人手术后什么时候复发、用户什么时候流失——它们问的其实是同一件事，<b>某个事件什么时候发生</b>。这类问题有个共同的麻烦：观察结束的时候，有些个体的事件<b>还没发生</b>，我们只知道"它至少撑到了现在"，并不知道确切的发生时刻。就这一个"没发生"，让通常求平均、算误差那套办法都使不上劲，得换一套专门的方法来对待。<b>这套专门研究"事件什么时候发生"、又能容忍"还没发生"的方法，就叫生存分析（Survival Analysis）</b>——名字里的"生存"是广义的，灯泡还亮着、病人还没复发、用户还没流失，都算"生存"。下面从一个灯泡厂的例子出发，慢慢看清它特殊在哪、该用什么去估计、又该用什么尺子切分。</p>
+</header>
+
+<nav class="toc">
+  <div class="nav-title">目录 · 生存分析原理</div>
+  <a href="#start">起点：数据特殊在哪，树要干什么</a>
+  <a href="#s1">① 一个例子：灯泡何时烧坏</a>
+  <a href="#cens">② 删失：特殊在哪</a>
+  <a href="#func">③ 生存函数与风险函数</a>
+  <a href="#km">④ Kaplan–Meier 估计</a>
+  <a href="#exp">⑤ 指数模型与似然</a>
+  <a href="#dev">⑥ 偏差与分裂准则</a>
+  <a href="#bridge">⑦ 桥梁：接到泊松树</a>
+  <a href="#case">⑧ 手算实例：8 只灯泡</a>
+  <a href="#end">⑨ 终点：树给你什么</a>
+  <a href="#edge">⑩ 边界与注意</a>
+  <a href="#theory">附录：从风险到生存时间</a>
+  <a href="#coxapp">附录：Cox 比例风险模型</a>
+</nav>
+
+<h2 id="start">起点：数据特殊在哪，树要干什么</h2>
+<p>先把坐标摆正。前面学过的三种树，本质都是"给定自变量 $X$，估计因变量 $y$ 的某种特征"：</p>
+<div class="claim">
+  <span class="tag">回顾</span>
+  <table>
+    <tr><th>方法</th><th>因变量</th><th>叶子给出什么</th></tr>
+    <tr><td>回归树 <code>anova</code></td><td>连续实数</td><td>平均 $y$</td></tr>
+    <tr><td>分类树 <code>class</code></td><td>类别</td><td>类别 / 各类概率</td></tr>
+    <tr><td>计数树 <code>poisson</code></td><td>非负整数</td><td>单位暴露的事件数 $\hat\lambda$</td></tr>
+  </table>
+  <p>共同点：每个样本都有一个<b>已知的、确定的</b> $y$。某人的房价是多少、某封邮件是不是垃圾、不同类型的员工在单位时间内各出了几个次品——值都在那儿，只是我们没看见，想估。（计数树的例子里还藏着一个"暴露量"：员工的工作时长就是暴露量，"几个次品"是事件数。<b>单位时间内出现的次品数，叫次品率（defect rate）</b>，它由<b>次品个数 ÷ 暴露量</b>得到，正是表格里叶子给的"单位暴露的事件数"。）</p>
+</div>
+<p>生存分析打破了这条共同点。它关心的 $y$ 不是"一个值"，而是<b>一对值</b>：<b>时间</b> $t$（事件发生的时刻）和<b>状态</b>（事件到底发没发生）。更麻烦的是，状态为"没发生"的那些样本，他们的时间 $t$ 根本不是真正的"事件发生时间"——因为事件压根还没来。</p>
+<div class="obs">
+  <span class="tag">一句话点题</span>
+  <p>生存分析的难，不在"时间"是连续的（那回归树也能处理），而在于<b>一部分样本的时间是"不完整的"</b>——这个不完整有个专门名字，叫<b>删失（censoring）</b>。整篇都围绕它展开。</p>
+</div>
+
+
+<p>看清了数据特殊在哪，紧接着该问：<b>生存分析问题，我们拿它怎么办？</b>通常的路子是：先<b>用一个模型去研究它</b>——给风险找一个能算的形式，模型里带着参数。生存分析里最有代表性的模型是 <b>Cox 比例风险模型</b>，它的具体理论讲解见文末<a href="#coxapp">附录</a>。但<b>不同的情况下，参数该是不一样的</b>（工艺 B 的灯泡比工艺 A 的容易坏，材料 X 和材料 Y 也不同）——<b>情况一变，参数就得跟着变</b>。可这些情况由自变量组合出来、千变万化，我们事先并不知道哪些组合会让参数变、更没法一条条写死。于是就该<b>树</b>登场了：让它自动把自变量空间切成一块块，<b>不同的情况落进不同的叶子，每片叶子各估各的参数</b>——这就是我们借助一棵树想达到的目的。后面每一步（怎么描述删失数据、怎么给风险找一个能算的模型、怎么切分）都为它服务。</p>
+
+<div class="claim">
+  <span class="tag">不建树会怎样</span>
+  <p>不建树时是<b>一个参数或一套参数走天下</b>：给风险定一个模型，用一个参数、或一套系数把所有情况都概括进去，对哪种情形都一视同仁。这叫<b>全局模型（global model）</b>。树的做法则相反：<b>把自变量空间切成一块块叶子，每片叶子各估各的参数</b>。</p>
+</div>
+
+
+<p>全局模型简洁，但有个软肋：现实里的风险往往不是"每个变量各乘一个倍数"这么规整。也许"工艺 B"只在<b>材料 X</b> 上才致命，材料 Y 的工艺 B 与工艺 A 无异——这种"<b>工艺 B 且 材料 X</b>才危险"的<b>交互作用（interaction）</b>，全局线性公式表达不了，除非你事先想到、手动塞进一个乘积项。</p>
+
+<div class="plain">
+  <span class="tag">树要干的事</span>
+  <p>树不写全局公式，而是<b>把自变量空间切成一块块叶子，每块里风险相近，就给这块单独估一个风险</b>——用<b>分段常数</b>代替"一个公式贯穿所有情况"。切不切、按什么切，树靠偏差下降<b>自己从数据里找出来</b>，不必你事先想到"工艺 × 材料"。它的用处落在四件事上：</p>
+  <p>① <b>自动发现交互作用与非线性</b>：不必先写公式，像"工艺 B 且材料 X"这样的组合条件，树自己切出来。</p>
+  <p>② <b>给出可读的决策规则</b>：输出"若工艺=B 且 材料=X → 高风险"这样的 if–then 规则，人一眼能懂，不像一串系数。</p>
+  <p>③ <b>风险分层（risk stratification）</b>：把对象分成高、低风险几类——临床上决定谁重点随访、质检上决定哪批灯泡该返工，直接用来做决策。</p>
+  <p>④ <b>省心</b>：连续、类别自变量混着来都行，不用 one-hot；也不用先假设一个全局公式（比例风险、线性），函数形式由树自己长出来。</p>
+</div>
+
+<p>一句话记住目标：<b>树擅长的是"把对象分成风险不同的几类，并说清按什么规则分"，而不是算一个精确的寿命数字。</b>下面整篇都朝它走——先用能处理删失的方式描述数据（③–④），再给风险找一个可估可算的模型（⑤–⑥），最后看怎么把它接成一棵能自动切出高风险亚组的树（⑦–⑨）。</p>
+
+<h2 id="s1">① 一个例子：灯泡什么时候烧坏</h2>
+<div class="story">
+  <span class="tag">场景</span>
+  <p>假设你是一家灯泡厂的质量工程师，想知道"<b>灯泡能亮多久</b>"，以及"不同工艺、不同材料生产的灯泡，寿命有没有差别"。你做一个实验：把一批灯泡同时点亮，每天记录哪些烧坏了。</p>
+  <p>但实验有预算，只能观察 <b>10 个月</b>。到第 10 个月你拔掉电源、记下结果：有的灯泡在第 2 个月就烧了，有的撑到了第 5 个月，还有几个到拔电源时<b>还亮得好好的</b>。</p>
+</div>
+<p>对"烧坏了"的灯泡，你知道它<b>确切的寿命</b>——比如"第 3 个月坏"。可对"到 10 个月还亮着"的灯泡，你不知道它究竟能亮多久，只知道一个下界：<b>它至少亮了 10 个月</b>。它可能是 11 个月坏，也可能是 5 年。</p>
+<div class="claim">
+  <span class="tag">这就是全部故事</span>
+  <p>一条观测，两种命运：</p>
+  <p>① <b>事件发生了</b>（灯泡烧坏）——时间是<b>确切的</b>发生时刻，这类叫<b>事件（event）</b>；</p>
+  <p>② <b>事件没发生</b>（观察结束时还亮着）——时间只是"撑到了这里"，是<b>不完整的</b>，这类叫<b>删失（censored）</b>。</p>
+  <p>我们记两条信息：时间 $t$ 和状态 $\delta$（$\delta=1$ 表示事件发生，$\delta=0$ 表示删失）。</p>
+</div>
+<p>下面这 8 只灯泡是贯穿全文的例子。每只灯泡都记了两件事：<b>用什么工艺</b>（A / B）和<b>用什么材料</b>（X / Y），再记下亮了多久、烧没烧坏：</p>
+<div class="figure">
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="8 只灯泡的观察时间轴：按工艺与材料两种属性交叉分成四行">
+  <text x="450" y="26" font-size="16" font-weight="700" fill="#122033" text-anchor="middle">观察窗 = 10 个月：● 烧坏（确切寿命）　○ 删失（到终点仍亮着）</text>
+  <g stroke="#c9d5e2" stroke-width="1">
+    <line x1="190" y1="62" x2="860" y2="62"/>
+    <line x1="190" y1="122" x2="860" y2="122"/>
+    <line x1="190" y1="182" x2="860" y2="182"/>
+    <line x1="190" y1="242" x2="860" y2="242"/>
+  </g>
+  <g font-size="13" fill="#2e4259" text-anchor="end">
+    <text x="182" y="67">工艺 B · 材料 X</text>
+    <text x="182" y="127">工艺 B · 材料 Y</text>
+    <text x="182" y="187">工艺 A · 材料 X</text>
+    <text x="182" y="247">工艺 A · 材料 Y</text>
+  </g>
+  <line x1="190" y1="50" x2="190" y2="252" stroke="#122033" stroke-width="1.5"/>
+  <line x1="860" y1="50" x2="860" y2="252" stroke="#122033" stroke-width="1.5"/>
+  <text x="190" y="282" font-size="13" fill="#465a72" text-anchor="middle">0 月</text>
+  <text x="860" y="282" font-size="13" fill="#465a72" text-anchor="end">10 月（观察终点）</text>
+  <g font-size="13" fill="var(--ink)">
+    <circle cx="324" cy="62" r="7" fill="#b3402f"/><text x="324" y="52" text-anchor="middle" fill="#b3402f">2</text>
+    <circle cx="391" cy="62" r="7" fill="#b3402f"/><text x="391" y="52" text-anchor="middle" fill="#b3402f">3</text>
+    <circle cx="458" cy="122" r="10" fill="#fff" stroke="#2c6fb5" stroke-width="2"/><text x="458" y="112" text-anchor="middle" fill="#2c6fb5">4</text>
+    <circle cx="525" cy="122" r="7" fill="#b3402f"/><text x="525" y="112" text-anchor="middle" fill="#b3402f">5</text>
+    <circle cx="592" cy="182" r="10" fill="#fff" stroke="#2c6fb5" stroke-width="2"/><text x="592" y="172" text-anchor="middle" fill="#2c6fb5">6</text>
+    <circle cx="726" cy="182" r="7" fill="#b3402f"/><text x="726" y="172" text-anchor="middle" fill="#b3402f">8</text>
+    <circle cx="860" cy="242" r="10" fill="#fff" stroke="#2c6fb5" stroke-width="2"/><text x="860" y="232" text-anchor="middle" fill="#2c6fb5">10</text>
+    <circle cx="793" cy="242" r="7" fill="#b3402f"/><text x="793" y="262" text-anchor="middle" fill="#b3402f">9</text>
+  </g>
+</svg>
+<div class="figcap">时间轴上：红实心点 <b>●</b> 是烧坏（知道确切寿命），蓝空心圈 <b>○</b> 是删失（观察结束时还亮着，只知"至少亮到此刻"）。四行对应工艺 × 材料的四种组合，每行两只灯泡；只有第一行两只都烧坏，其余三行都是一只烧坏、一只删失——删失会掺在各种各样的情况里。</div>
+</div>
+
+<h2 id="cens">② 删失：真正的特殊之处</h2>
+<p>现在问一个要命的问题：<b>能不能把 8 只灯泡的观察时间直接拿来求平均，当作"平均寿命"？</b></p>
+<p>不能。因为那 3 只删失灯泡（4、6、10 月还亮着的）的真实寿命<b>比 10 月还长</b>，你却按 10 月甚至更短去算——结果一定<b>低估</b>平均寿命。可要是把它们直接扔掉呢？也不行：它们是真实烧掉的成本，扔掉等于只留下"短命"的样本，同样低估，还白白丢了信息。</p>
+<div class="warn">
+  <span class="tag">删失不是缺失值</span>
+  <p>缺失值是"不知道"，删失是"<b>知道一部分</b>"——知道真实寿命大于观察时间 $t$。生存分析的全部智慧，就是把这部分"不完整的信息"也用上，而不是当它不存在或当作确切值。</p>
+</div>
+<p>所以生存分析要回答的问题也得换个提法。不再问"平均能亮多久"（删失让这个问题没法老实回答），而问：</p>
+<div class="conclusion">"点亮 $t$ 个月后，灯泡还亮着的概率有多大？" ——这个函数能干净地绕开删失，因为"还活着"这件事，删失样本也能贡献信息。</div>
+
+<h2 id="func">③ 两个核心量：生存函数与风险函数</h2>
+<p>把灯泡寿命看成一个随机变量 $T$（它多大？不知道，要估）。生存分析有两个基本量，一个从"结果"角度看，一个从"过程"角度看。</p>
+<div class="claim">
+  <span class="tag">生存函数（survival function）</span>
+  <p>$$S(t)=\Pr(T\gt t)=\text{“寿命超过 }t\text{ 的概率”}$$</p>
+  <p>它从 1 开始（刚点亮时肯定活着），随时间单调下降到 0。$S(5)=0.6$ 的意思是"六成的灯泡能撑过 5 个月"。</p>
+</div>
+<div class="claim">
+  <span class="tag">风险函数（hazard function）</span>
+  <p>$$h(t)=\lim_{\Delta t\to 0}\frac{\Pr(t\le T\lt t+\Delta t\mid T\ge t)}{\Delta t}$$</p>
+  <p>它回答："<b>已经撑到 $t$ 时刻的灯泡，在接下来一瞬间烧掉的概率速率</b>。"如果说 $S(t)$ 看的是"累积到现在的存活比例"，$h(t)$ 看的就是"此刻此刻的危险程度"。一个是存量，一个是瞬时流量。</p>
+</div>
+<p>两者是一枚硬币的两面：给定风险函数，生存函数可以被唯一确定——$S(t)=\exp\!\left(-\int_0^t h(u)\,du\right)$。其中 $\int_0^t h(u)\,du$ 叫<b>累积风险（cumulative hazard）</b>，记作 $H(t)$，于是 $S(t)=e^{-H(t)}$。这个关系第 ⑦ 节会派上大用场。</p>
+
+<div class="obs">
+  <span class="tag">这个指数关系是怎么来的</span>
+  <p>你可能会问：为什么偏偏是<b>负指数</b> $S=e^{-H}$，而不是别的？它不是硬塞的定义，而是从风险函数的意思一步步推出来的。关键一句话：<b>活过 $t$，就是把前面每一小段都活过来，而这些小段的存活概率要连乘</b>。</p>
+  <p>把时间切成很多极短的小段 $\Delta t$。风险函数 $h(t)$ 说的是"已经活到 $t$ 的灯泡，接下来这一小段里烧掉的概率速率"，所以在这一小段里烧掉的概率约为 $h(t)\Delta t$，<b>活过来</b>的概率就约为 $1-h(t)\Delta t$。要活到 $t$，得把从 0 到 $t$ 每一小段都活过来，于是把它们的存活概率<b>连乘</b>：</p>
+  <p>$$S(t)=\prod_{i}\bigl(1-h(t_i)\Delta t\bigr)$$</p>
+  <p>连乘不好算，取对数就变成连加。用近似 $\ln(1-x)\approx -x$（$x$ 很小时成立），这里 $x=h(t_i)\Delta t$，于是 $\ln\bigl(1-h(t_i)\Delta t\bigr)\approx -h(t_i)\Delta t$：</p>
+  <p>$$\ln S(t)=\sum_i \ln\bigl(1-h(t_i)\Delta t\bigr)\approx-\sum_i h(t_i)\Delta t\ \xrightarrow{\ \Delta t\to0\ }\ -\int_0^t h(u)\,du=-H(t)$$</p>
+  <p>最后两边取指数，就得到 $S(t)=e^{-H(t)}$。<b>所以"指数"来自"连乘 → 取对数 → 变积分"这三步</b>：一整段一整段的存活概率连乘起来，对数把它拆成加和，加和在极限下成了积分 $H(t)$，再取指数还原回来。负号则来自"死亡概率 $h\Delta t$ 是存活概率的扣减"。</p>
+</div>
+
+<h2 id="km">④ Kaplan–Meier：删失下怎么估生存率</h2>
+<p>怎么从数据里估出 $S(t)$？最直接的办法叫 <b>Kaplan–Meier 估计（Kaplan–Meier estimator）</b>，也叫<b>乘积极限估计（product-limit estimator）</b>。想法朴素得可爱：</p>
+<div class="plain">
+  <span class="tag">核心思路</span>
+  <p>把时间轴按"有人烧坏的时点"切成一段一段。在每个烧坏时点 $t_i$，先看"此刻还亮着的有几只"（风险集，risk set，记作 $n_i$），再看"这一刻烧了几只"（记作 $d_i$）。那么"活过这一关"的比例就是 $1-d_i/n_i$。把从开头到 $t$ 的每一关<b>连乘</b>起来，就是活过 $t$ 的概率：</p>
+  <p class="formula">$$\hat S(t)=\prod_{t_i\le t}\left(1-\frac{d_i}{n_i}\right)$$</p>
+</div>
+<p>删失样本去哪了？关键在于<b>风险集 $n_i$</b>：一只在 4 月删失的灯泡，在 4 月之前它一直亮着，所以算 2 月、3 月的风险集时<b>都把它算进去</b>；4 月之后它退出风险集（我们不知道它后面怎样）。它就是这么"贡献了自己能贡献的部分，然后体面退场"——既不浪费、也不冒充确切寿命。</p>
+<div class="obs">
+  <span class="tag">为什么"连乘"</span>
+  <p>要活过 $t$，得先活过第 1 关，再活过第 2 关，……每一关是条件概率。概率里"连续过关"就是相乘。这就是"乘积"极限估计里"乘积"的来历。</p>
+</div>
+
+<h2 id="exp">⑤ 指数模型：给风险函数一个假设</h2>
+<p>Kaplan–Meier 是完全"非参数"的：它不假设寿命服从什么分布，纯靠数数。但生存树走的是另一条路——它<b>假设风险函数恒定</b>，也就是<b>指数分布（exponential distribution）</b>。</p>
+<div class="claim">
+  <span class="tag">指数模型的假设</span>
+  <p>$$h(t)=\lambda\quad(\text{常数}),\qquad S(t)=e^{-\lambda t},\qquad H(t)=\lambda t$$</p>
+  <p>风险率 $\lambda$ 不随时间变——灯泡不会"越用越容易坏"，也不会"越用越结实"，每一瞬间的危险都一样。配上不同的 $\lambda$，就有不同的寿命分布：$\lambda$ 大，寿命短；$\lambda$ 小，寿命长。</p>
+</div>
+<p>这个假设强不强？强。真实灯泡显然会老化。但它换来巨大的好处：一旦假设风险恒定，问题就从"估计一整条函数 $h(t)$"简化成"估计<b>一个数</b> $\lambda$"。这就和前面几种树对齐了——每个叶子估一个参数，只不过这里估的是风险率 $\lambda$。</p>
+<div class="obs">
+  <span class="tag">无记忆性（memoryless）</span>
+  <p>指数分布有个著名的性质：一只已经亮了 5 个月的灯泡，再亮 1 个月的概率，和一只新灯泡亮 1 个月的概率<b>相同</b>——它"不记得"自己已经用了多久。这正是"风险恒定"的另一种说法。这个性质让数学变得极简单，但也提醒你它在描述"老化"现象时并不真实。</p>
+</div>
+<p>那么带删失时，$\lambda$ 怎么估？用<b>似然（likelihood）</b>。每条观测对似然的贡献分两种：</p>
+<div class="plain">
+  <span class="tag">删失下的似然</span>
+  <p>烧坏的样本（$\delta=1$，时间 $t$）：贡献密度 $f(t)=\lambda e^{-\lambda t}$——"恰好在 $t$ 烧掉"。</p>
+  <p>删失的样本（$\delta=0$，时间 $t$）：贡献生存概率 $S(t)=e^{-\lambda t}$——"至少活到 $t$"。</p>
+  <p>合起来 $L=\prod_{\delta_i=1}\lambda e^{-\lambda t_i}\prod_{\delta_i=0}e^{-\lambda t_i}$。取对数、求导一算，最大似然估计漂亮得出奇：</p>
+  <p class="formula">$$\hat\lambda=\frac{\text{事件总数}\sum\delta_i}{\text{总暴露时间}\sum t_i}$$</p>
+</div>
+<p>看一眼这个式子——<b>分子是烧坏了几只，分母是总共亮了多少"灯泡·月"</b>。它和计数回归里 $\hat\lambda=\sum y/\sum t$ 简直一模一样！这不是巧合，第 ⑦ 节就把这层关系彻底点破。这里先记下：删失样本虽然没"贡献事件"，但它<b>贡献了暴露时间</b>，所以照样进了分母。</p>
+
+<h2 id="dev">⑥ 偏差与分裂准则</h2>
+<p>既然 $\hat\lambda$ 的形式和泊松一样，那么衡量"一片叶子内拟合得多差"的尺子，也就顺理成章地用<b>偏差（deviance）</b>——和计数回归那套完全相同：</p>
+<div class="formula">$$D=2\sum_i\Big[\,\delta_i\log\frac{\delta_i}{t_i\hat\lambda}-(\delta_i-t_i\hat\lambda)\,\Big]$$</div>
+<p>一次切分的好坏，还是看偏差降了多少：</p>
+<div class="conclusion">$\text{improve}=D_{\text{父}}-(D_{\text{左}}+D_{\text{右}})$ ——和回归树、计数树一模一样的形式。</div>
+<p>于是你会看到一件很妙的事：<b>前面为计数树打磨的那整套工具——偏差、improve、cp 表、1-SE 剪枝——生存树原封不动全盘照用</b>。变的只是"因变量长什么样"，不变的是"树怎么长、怎么剪"。这正是本教程反复强调的那条链：因变量类型换掉 → 概率模型换掉 → 似然／偏差换掉，但上层机制完全沿用。</p>
+
+<h2 id="bridge">⑦ 桥梁：生存问题为什么能按泊松来算</h2>
+<p>第⑤节算指数模型的 $\hat\lambda$ 时，得到"事件总数 ÷ 总暴露时间"，和计数回归里 $\hat\lambda=\sum y_i/\sum t_i$ 一模一样。这不是巧合——把两种模型的似然并排写出来，就能看清它们本是同一回事。</p>
+<div class="claim">
+  <span class="tag">两个似然，同一个式子</span>
+  <p>指数模型（带删失）：$L=\prod_{\delta_i=1}\lambda e^{-\lambda t_i}\prod_{\delta_i=0}e^{-\lambda t_i}$，取对数得</p>
+  <p>$$\ln L_{\text{指数}}=\sum_i\big(\delta_i\ln\lambda-\lambda t_i\big)=\Big(\sum_i\delta_i\Big)\ln\lambda-\lambda\sum_i t_i$$</p>
+  <p>泊松模型（$y_i\sim\text{Poisson}(t_i\lambda)$）：取对数得</p>
+  <p>$$\ln L_{\text{泊松}}=\sum_i\big(y_i\ln(t_i\lambda)-t_i\lambda-\ln y_i!\big)=\Big(\sum_i y_i\Big)\ln\lambda-\lambda\sum_i t_i+\text{const}$$</p>
+  <p>两式只差一个与 $\lambda$ 无关的常数（$\sum_i y_i\ln t_i-\sum_i\ln y_i!$）。也就是说：<b>把 $\delta_i$（0 或 1）当作计数、把 $t_i$ 当作暴露量，指数生存模型就完全是泊松模型。</b>所以第⑥节能把泊松偏差原样搬过来，根源是似然相同。</p>
+</div>
+<p>再看每个观测的"暴露量"取什么。直接用原始时间 $t_i$ 也能走通——风险恒定时 $H(t)=\lambda t$，与 $t$ 只差常数倍，偏差不受影响。但树并不想把自己绑死在"风险恒定"上，于是先用非参数的办法，把时间换算到风险刻度：在每个事件时点累加 $d_i/n_i$，得到一个时刻 $t$ 的累积风险 $\hat H(t)$，做法与 Kaplan–Meier 同源：</p>
+<div class="formula">$$\hat H(t)=\sum_{t_i\le t}\frac{d_i}{n_i}$$</div>
+<p>然后对每个观测，把 $\hat H(t_i)$ 当作它的"暴露量"、把状态 $\delta_i$ 当作"事件数"，送进泊松那一套里算偏差、比切分。这是 LeBlanc 与 Crowley（1993）为生存树提出的做法：</p>
+<div class="chain">
+  <span class="node">时间 $t$ + 状态 $\delta$</span><span class="arw">→</span>
+  <span class="node">Nelson–Aalen 累积风险 $\hat H(t)$</span><span class="arw">→</span>
+  <span class="node hl">当成"暴露量"、$\delta$ 当成"计数"</span>
+</div>
+<p>于是生存树在数学上<b>就是一棵伪装成泊松树的树</b>：暴露量换成 $\hat H(t_i)$，事件数换成 $\delta_i$，偏差公式一个字不改。这解释了为什么上面说"偏差形式完全相同"——不是近似，而是同一个式子。</p>
+<div class="obs">
+  <span class="tag">换来什么</span>
+  <p>一套泊松的偏差、improve、cp 表、交叉验证剪枝，同时服务计数数据和生存数据。代价是结果的解释要换——叶子不再说"能亮多久"，而是说"相对风险高多少"。这正是下一节要讲的终点。</p>
+</div>
+
+<h2 id="case">⑧ 手算实例：8 只灯泡</h2>
+<p>现在把 8 只灯泡的例子从头算一遍。所有数字都用 R 核对过（$\text{survfit}$ 与 rpart 实跑）。</p>
+<div class="claim" style="background:#fff;border-left:4px solid var(--blue)">
+  <span class="tag" style="background:var(--blue)">数据</span>
+  <table>
+    <tr><th>工艺</th><th>材料</th><th>2 只灯泡的（月数, 状态）</th></tr>
+    <tr><td>$B$</td><td>$X$</td><td>$(2,1),\ (3,1)$</td></tr>
+    <tr><td>$B$</td><td>$Y$</td><td>$(4,0),\ (5,1)$</td></tr>
+    <tr><td>$A$</td><td>$X$</td><td>$(6,0),\ (8,1)$</td></tr>
+    <tr><td>$A$</td><td>$Y$</td><td>$(10,0),\ (9,1)$</td></tr>
+  </table>
+  <p class="note">$1$ = 烧坏，$0$ = 删失。观察窗 10 个月。四种组合各 2 只灯泡——工艺、材料两个属性都摆在数据里，树得自己决定先按哪个切。</p>
+</div>
+<p><b>第一步：全体灯泡的 Kaplan–Meier 曲线。</b>事件时点是 2、3、5、8、9 月。逐点击算风险集 $n_i$、事件数 $d_i$，再连乘 $\hat S(t)$：</p>
+<div style="overflow-x:auto">
+<table style="table-layout:fixed;min-width:700px;font-size:14.5px">
+  <colgroup><col style="width:16%"><col style="width:22%"><col style="width:20%"><col style="width:20%"><col style="width:22%"></colgroup>
+  <tr><th>时点 $t_i$</th><th>风险集 $n_i$（此刻还亮）</th><th>事件 $d_i$</th><th>$1-d_i/n_i$</th><th>累计 $\hat S(t)$</th></tr>
+  <tr><td>2</td><td>8</td><td>1</td><td>$7/8=0.875$</td><td>$0.875$</td></tr>
+  <tr><td>3</td><td>7</td><td>1</td><td>$6/7\approx0.857$</td><td>$0.875\times6/7=0.75$</td></tr>
+  <tr><td>5</td><td>5</td><td>1</td><td>$4/5=0.8$</td><td>$0.75\times0.8=0.6$</td></tr>
+  <tr><td>8</td><td>3</td><td>1</td><td>$2/3\approx0.667$</td><td>$0.6\times2/3=0.4$</td></tr>
+  <tr><td>9</td><td>2</td><td>1</td><td>$1/2=0.5$</td><td>$0.4\times0.5=0.2$</td></tr>
+</table>
+</div>
+<p class="note">注意 5 月的风险集：4 月的删失灯泡此时已退场，2、3 月烧掉的也已退场，所以只剩 5 只——<b>风险集的变化正是删失被正确处理的痕迹</b>。这条曲线与 R 的 <code>survfit(Surv(time,status)~1)</code> 输出逐点一致。</p>
+<div class="figure">
+<svg viewBox="0 0 900 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="8 只灯泡的 Kaplan-Meier 生存曲线">
+  <line x1="70" y1="290" x2="870" y2="290" stroke="#c9d5e2" stroke-width="1"/>
+  <line x1="70" y1="40" x2="70" y2="290" stroke="#c9d5e2" stroke-width="1"/>
+  <g font-size="12" fill="#465a72">
+    <text x="62" y="44" text-anchor="end">1.0</text>
+    <text x="62" y="107" text-anchor="end">0.75</text>
+    <text x="62" y="165" text-anchor="end">0.5</text>
+    <text x="62" y="223" text-anchor="end">0.25</text>
+    <text x="62" y="294" text-anchor="end">0</text>
+    <text x="70" y="310" text-anchor="middle">0</text>
+    <text x="214" y="310" text-anchor="middle">2</text>
+    <text x="285" y="310" text-anchor="middle">3</text>
+    <text x="429" y="310" text-anchor="middle">5</text>
+    <text x="644" y="310" text-anchor="middle">8</text>
+    <text x="716" y="310" text-anchor="middle">9</text>
+    <text x="860" y="310" text-anchor="middle">10</text>
+  </g>
+  <text x="470" y="332" font-size="13" fill="#465a72" text-anchor="middle">月份 t</text>
+  <text x="20" y="170" font-size="13" fill="#465a72" text-anchor="middle" transform="rotate(-90 20 170)">生存概率 S(t)</text>
+  <path d="M70 40 H214 V71 H285 V102 H429 V140 H644 V190 H716 V240 H860"
+        fill="none" stroke="#2c6fb5" stroke-width="3"/>
+  <g fill="#fff" stroke="#b3402f" stroke-width="2">
+    <circle cx="357" cy="140" r="5"/>
+    <circle cx="501" cy="190" r="5"/>
+    <circle cx="788" cy="240" r="5"/>
+  </g>
+  <g font-size="12" fill="#b3402f">
+    <text x="357" y="132" text-anchor="middle">删失4</text>
+    <text x="501" y="182" text-anchor="middle">删失6</text>
+    <text x="788" y="232" text-anchor="middle">删失10</text>
+  </g>
+</svg>
+<div class="figcap">蓝色阶梯是 Kaplan–Meier 曲线（R 实跑逐点吻合）。红圈标在删失发生的时刻——曲线本身在删失处<b>不下跳</b>（没死人当然不掉），但删失会让后面的风险集变小。这正是 KM 与"直接算比例"的关键区别。</div>
+</div>
+<p><b>第二步：两个属性都能切，树先选哪个？</b>rpart 先把每只灯泡的时间换成 Nelson–Aalen 累积风险 $\hat H(t)$（用全体风险集算，等于把"时间"重标成"风险刻度"），再喂给泊松树。根节点偏差是 8.81；分别按工艺、按材料各切一刀，偏差下降得不一样（R 实跑）：</p>
+<div style="overflow-x:auto">
+<table style="table-layout:fixed;min-width:720px;font-size:14.5px">
+  <colgroup><col style="width:20%"><col style="width:18%"><col style="width:28%"><col style="width:18%"><col style="width:16%"></colgroup>
+  <tr><th>根节点切法</th><th>根偏差</th><th>两个子节点偏差</th><th>$\text{improve}$</th><th>结论</th></tr>
+  <tr><td>按<b>工艺</b>切</td><td>8.81</td><td>$3.05+3.17=6.22$</td><td><b>2.59</b></td><td>先切它</td></tr>
+  <tr class="contig"><td>按<b>材料</b>切</td><td>8.81</td><td>$3.49+4.02=7.52$</td><td>1.29</td><td>暂不切</td></tr>
+</table>
+</div>
+<p>树的规矩很简单：<b>每次都在所有候选属性里挑偏差降得最多的那一刀</b>。这里 $2.59\gt1.29$，所以根节点先按工艺切——<b>不用人事先指定"先看工艺"</b>，是数据自己投的票。根偏差 8.81 与标准泊松偏差（用 $\text{glm}$ 拟合）完全一致，说明 rpart 的生存偏差就是泊松偏差，没有额外缩放。</p>
+<p><b>第三步：叶子上的数从哪来。</b>按工艺切开后，每片叶子给出<b>相对事件率（relative event rate）</b>，以根节点为 1 做基准：</p>
+<div style="overflow-x:auto">
+<table style="table-layout:fixed;min-width:720px;font-size:14.5px">
+  <colgroup><col style="width:22%"><col style="width:20%"><col style="width:20%"><col style="width:20%"><col style="width:18%"></colgroup>
+  <tr><th>节点</th><th>事件数</th><th>偏差 $D$</th><th>相对事件率</th><th>解读</th></tr>
+  <tr><td>根节点（全体）</td><td>5</td><td>8.81</td><td>1.00</td><td>基准</td></tr>
+  <tr class="contig"><td>叶子：工艺 $A$</td><td>2</td><td>3.05</td><td>0.63</td><td>风险低于平均</td></tr>
+  <tr class="contig"><td>叶子：工艺 $B$</td><td>3</td><td>3.17</td><td>1.82</td><td>风险约为平均的 1.8 倍</td></tr>
+</table>
+</div>
+<p>工艺 B 约 1.82，意思是"工艺 B 灯泡的瞬时烧坏风险，大约是全体平均的 1.8 倍"；工艺 A 约 0.63，约为平均的六成。两者之比 $1.82/0.63\approx2.9$，说明工艺 B 的风险接近工艺 A 的 3 倍。</p>
+<div class="obs">
+  <span class="tag">别把相对事件率当成寿命</span>
+  <p>叶子<b>不是</b>说"工艺 B 灯泡能亮 1.82 个月"，也不是"亮 0.63 个月"。它是一个<b>相对风险倍数</b>，只告诉你哪组更危险。rpart 的 <code>exp</code> 方法不输出生存曲线。</p>
+</div>
+<p><b>第四步：材料还有没有用？有——只是排在后面。</b>把控制参数放宽（$cp=0$，允许小叶子），让树继续长，它会在工艺的每个分支里再按材料切一刀：</p>
+<div class="codeblock">根节点（偏差 8.81，相对事件率 1.00）<br>├─ 工艺 A（偏差 3.05，0.63）<br>│　├─ 材料 Y（偏差 1.82，0.57）<br>│　└─ 材料 X（偏差 1.12，0.87）<br>└─ 工艺 B（偏差 3.17，1.82）<br>　 ├─ 材料 Y（偏差 1.19，1.11）<br>　 └─ 材料 X（偏差 1.42，2.15）</div>
+<p>这正把开头那句"不同情况下参数不同"落到了实处：<b>工艺先分出大块，材料再在块内细分</b>。四个叶子的相对事件率各不相同，最危险的是"工艺 B + 材料 X"（2.15）。树先挑谁、后挑谁，全看哪一刀让偏差降得更多——这就是它替我们做的属性选择。</p>
+<p class="note">这个玩具例子只有 8 只灯泡，默认参数（<code>minsplit=20</code>、<code>minbucket=7</code>）下一刀都不会切；上面的数字是把这两个门槛放宽后跑出来的。真实数据样本多，用默认值即可。</p>
+
+<h2 id="end">⑨ 终点：这棵生存树最终给你什么</h2>
+<p>走完前面所有步骤，终点其实在最开头就埋下了伏笔——树要的是"风险分层"，现在看它具体交出什么。一棵建好的生存树 = <b>一棵可读的规则树</b> + <b>每个叶子上的一个相对事件率</b>（根节点归一为 1）：</p>
+<div class="plain">
+  <span class="tag">树的产物（回到第 ⑧ 节那 8 只灯泡）</span>
+  <div class="codeblock">若「工艺 = B」且「材料 = X」→ 相对事件率 = <b>2.15</b>（最危险）<br>若「工艺 = B」且「材料 = Y」→ 相对事件率 = 1.11<br>若「工艺 = A」且「材料 = X」→ 相对事件率 = 0.87<br>若「工艺 = A」且「材料 = Y」→ 相对事件率 = <b>0.57</b>（最安全）</div>
+  <p>新灯泡来了，顺着"先看工艺、再看材料"走到某个叶子，读出一个相对风险倍数：大于 1 比平均危险，小于 1 比平均安全。这就是 rpart 生存树给你的——<b>风险分层</b>，不是寿命预测。</p>
+</div>
+<p>要是你确实想要"每个叶子的生存曲线 $S(t)$"呢？rpart 本身不画，得自己补一步：<b>按叶子给样本分组，每组用 <code>survival::survfit(Surv(time,status)~1)</code> 拟合 Kaplan–Meier 曲线</b>。教程正文 2.4 的 predict 只给相对事件率，就是这个原因。</p>
+<div class="conclusion">一句话记忆：生存树把"时间 + 删失"翻译成泊松问题，用同一把偏差尺子切分，最终把对象分成风险不同的几类、每类给一个相对风险倍数——它的强项是"谁更危险、按什么规则分"，而不是"能活多久"。</div>
+
+<h2 id="edge">⑩ 边界与注意</h2>
+<div class="warn">
+  <span class="tag">假设的代价</span>
+  <p>指数模型假设风险恒定（无记忆性）。真实的老化、疾病复发风险往往随时间变，这时 <code>method = "exp"</code> 只是近似。它赢在简单、能复用泊松引擎，输在对"风险随时间变化"无能为力。</p>
+</div>
+<p>几个实用的提醒：</p>
+<ul>
+  <li><b>时间必须为正</b>：源码检查 <code>Observation time must be &gt; 0</code>，时间为 0 的观测要处理掉。</li>
+  <li><b>必须至少有一个事件</b>：源码检查 <code>No deaths in data set</code>——全是删失就没法估风险。</li>
+  <li><b>删失比例与叶子样本数</b>：某叶子里事件太少、随访太短，KM 曲线会极不稳定——这正是正文勘察时盯着"删失比例、随访时间分布"的原因。</li>
+  <li><b>看的仍是相对量</b>：<code>predict</code> 默认给相对事件率（根 = 1），<code>type = "matrix"</code> 给完整节点响应；都不等于生存时间。</li>
+  <li><b>上层机制不变</b>：cp 表、交叉验证、1-SE 剪枝与前面各章完全一样——变的只有"因变量和误差尺子"。</li>
+</ul>
+<div class="plain">
+  <span class="tag">放到整条链里看</span>
+  <p>四类因变量，四条概率模型，但树的结构机制一以贯之：</p>
+  <p>类别 → 逻辑／Gini → <code>class</code>；连续实数 → 高斯／SSE → <code>anova</code>；非负计数 → 泊松／偏差 → <code>poisson</code>；<b>时间 + 删失 → 指数（经 Nelson–Aalen 转泊松）／偏差 → <code>exp</code></b>。</p>
+  <p>生存分析是这条链上最后一环，也是"因变量类型决定一切，但树机制不变"这个主题最漂亮的例证。</p>
+</div>
+
+<h2 id="theory">附录：从风险到生存时间（h → H → S）</h2>
+<p>主干聚焦"树怎么给各分支估参数"，把这套贯穿全篇的背景量集中在这里讲清楚：风险率 $h(t)$ 是此刻的危险，累加成累积风险 $H(t)$，再取负指数得到生存函数 $S(t)$，而 $S$ 降到一半的时刻就是中位生存时间。下面两张图用同一个设定（工艺 B 的风险是工艺 A 的 1.8 倍）串起这条链。</p>
+
+<p>但这里要说清一件要紧的事：<b>风险模型给的是"风险"，生存分析真正想知道的却是"能活多久"</b>——这两者怎么接上？中间其实还隔着一个量：<b>累积风险</b>。把风险从 0 到 $t$ 一路累加起来，就得到累积风险 $H(t)=\int_0^t h(u)\,du$；再由它得到活过 $t$ 的概率——生存函数 $S(t)=e^{-H(t)}$。链条是 $h\;\to\;H\;\to\;S$ 三步：风险率 $h$ 是"此刻的危险"，这里先给一个不用 Cox 也能看懂的直观设定——<b>工艺 B 组的风险处处是工艺 A 组的 1.8 倍</b>（这个 1.8 倍从哪来、Cox 模型是什么，见本页后面的<a href="#coxapp">「附录：Cox 比例风险模型」</a>），把它累加成 $H$，再翻译成 $S$。下面先看累积风险长什么样：</p>
+
+<div class="figure">
+  <svg viewBox="0 0 900 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="累积风险曲线：从风险率累加而来，单调上升，工艺 B 组始终是工艺 A 组的 1.8 倍">
+    <g font-size="16" font-weight="700" fill="#122033">
+      <text x="470" y="28" text-anchor="middle">累积风险 H(t)：风险一路累加，只增不减</text>
+    </g>
+    <g stroke="#c9d5e2" stroke-width="1">
+      <line x1="90" y1="310" x2="860" y2="310"/>
+      <line x1="90" y1="55" x2="90" y2="310"/>
+      <line x1="90" y1="225" x2="860" y2="225" stroke-dasharray="3 4"/>
+      <line x1="90" y1="140" x2="860" y2="140" stroke-dasharray="3 4"/>
+      <line x1="90" y1="55" x2="860" y2="55" stroke-dasharray="3 4"/>
+    </g>
+    <g font-size="12.5" fill="#465a72">
+      <text x="82" y="314" text-anchor="end">0</text>
+      <text x="82" y="229" text-anchor="end">2</text>
+      <text x="82" y="144" text-anchor="end">4</text>
+      <text x="82" y="59" text-anchor="end">6</text>
+      <text x="90" y="330" text-anchor="middle">0</text>
+      <text x="242" y="330" text-anchor="middle">2</text>
+      <text x="394" y="330" text-anchor="middle">4</text>
+      <text x="546" y="330" text-anchor="middle">6</text>
+      <text x="698" y="330" text-anchor="middle">8</text>
+      <text x="850" y="330" text-anchor="middle">10</text>
+    </g>
+    <text x="470" y="360" font-size="13" fill="#465a72" text-anchor="middle">时间 t</text>
+    <text x="26" y="180" font-size="13" fill="#465a72" text-anchor="middle" transform="rotate(-90 26 180)">累积风险 H(t)</text>
+
+    <polyline fill="none" stroke="#2c6fb5" stroke-width="3"
+      points="90,310.0 128,309.9 166,309.7 204,309.1 242,308.0 280,306.5 318,304.3 356,301.5 394,298.0 432,293.7 470,288.5 508,282.5 546,275.5 584,267.5 622,258.5 660,248.4 698,237.1 736,224.7 774,211.0 812,196.1 850,179.8"/>
+    <polyline fill="none" stroke="#b3402f" stroke-width="3"
+      points="90,310.0 128,309.9 166,309.4 204,308.3 242,306.4 280,303.6 318,299.8 356,294.7 394,288.4 432,280.6 470,271.4 508,260.5 546,247.9 584,233.6 622,217.3 660,199.1 698,178.9 736,156.5 774,131.9 812,105.0 850,75.7"/>
+
+    <g font-size="15" font-weight="700">
+      <text x="772" y="98" fill="#b3402f">1.8H<tspan dy="4" font-size="11">0</tspan><tspan dy="-4">(t)</tspan></text>
+      <text x="772" y="196" fill="#2c6fb5">H<tspan dy="4" font-size="11">0</tspan><tspan dy="-4">(t)</tspan></text>
+    </g>
+    <g stroke="#8a97a8" stroke-width="1.3" stroke-dasharray="4 4">
+      <line x1="90" y1="280.5" x2="860" y2="280.5"/>
+    </g>
+    <g font-size="12.5" font-weight="700" fill="#5b6b7f">
+      <text x="96" y="274">H = ln 2 ≈ 0.693（此时生存概率正好一半）</text>
+    </g>
+    <g stroke="#465a72" stroke-width="1.1" stroke-dasharray="3 3">
+      <line x1="432" y1="280.5" x2="432" y2="310"/>
+      <line x1="519" y1="280.5" x2="519" y2="310"/>
+    </g>
+    <g font-size="12" font-weight="700">
+      <text x="432" y="305" fill="#b3402f" text-anchor="middle">4.50</text>
+      <text x="519" y="305" fill="#2c6fb5" text-anchor="middle">5.65</text>
+    </g>
+  </svg>
+  <div class="figcap"><b>怎么读</b>：横轴还是时间 $t$，纵轴换成了累积风险 $H(t)$——它是把风险率 $h(t)$ 从 0 到 $t$ <b>一点点累加</b>起来的，所以曲线<b>只升不降</b>，越往后攒得越多。暖色（工艺 B）组仍是冷色（工艺 A）组的 <b>1.8 倍</b>：因为 $H(t)=\int_0^t h$，把 $h$ 整体乘 1.8，积分结果也整体乘 1.8。图中那条水平虚线是 $H=\ln 2\approx0.693$，稍后你会看到它正是"生存概率掉到一半"的位置——两条曲线在这里对应的横坐标 4.50、5.65，就是下一张图里的中位生存时间。</div>
+</div>
+
+<p>这一步最关键：<b>累积的危险，决定还活着的比例</b>。生存函数 $S(t)=e^{-H(t)}$ 把累积风险翻译成"活过 $t$ 的概率"（这个负指数关系怎么来的，见第 ③ 节<a href="#func">「这个指数关系是怎么来的」</a>）——$H$ 攒得越快，$S$ 掉得越急。当 $H$ 攒到 $\ln 2$ 时，$S=e^{-\ln 2}=0.5$，正好一半，这就是中位生存时间；上一张图虚线下的 4.50 与 5.65 就是这么来的。把它画出来，就是第三张图：</p>
+
+<div class="figure">
+  <svg viewBox="0 0 900 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="生存曲线：工艺 B 组风险 1.8 倍，生存概率下降更快，中位生存时间更短">
+    <g font-size="16" font-weight="700" fill="#122033">
+      <text x="470" y="26" text-anchor="middle">同一批灯泡的生存曲线：风险高的组，掉得更快</text>
+    </g>
+    <g stroke="#c9d5e2" stroke-width="1">
+      <line x1="90" y1="310" x2="860" y2="310"/>
+      <line x1="90" y1="55" x2="90" y2="310"/>
+      <line x1="90" y1="182.5" x2="860" y2="182.5" stroke-dasharray="3 4"/>
+      <line x1="90" y1="55" x2="860" y2="55" stroke-dasharray="3 4"/>
+    </g>
+    <g font-size="12.5" fill="#465a72">
+      <text x="82" y="59" text-anchor="end">1.0</text>
+      <text x="82" y="186" text-anchor="end">0.5</text>
+      <text x="82" y="314" text-anchor="end">0</text>
+      <text x="90" y="330" text-anchor="middle">0</text>
+      <text x="242" y="330" text-anchor="middle">2</text>
+      <text x="394" y="330" text-anchor="middle">4</text>
+      <text x="546" y="330" text-anchor="middle">6</text>
+      <text x="698" y="330" text-anchor="middle">8</text>
+      <text x="850" y="330" text-anchor="middle">10</text>
+    </g>
+    <text x="470" y="357" font-size="13" fill="#465a72" text-anchor="middle">时间 t（月）</text>
+    <text x="26" y="180" font-size="13" fill="#465a72" text-anchor="middle" transform="rotate(-90 26 180)">生存概率 S(t)</text>
+
+    <polyline fill="none" stroke="#2c6fb5" stroke-width="3"
+      points="90,55 128,55.3 166,57 204,60.6 242,66.6 280,75.4 318,86.9 356,101.2 394,117.8 432,136.3 470,156.1 508,176.5 546,196.7 584,216.1 622,234.1 660,250.2 698,264.1 736,275.7 774,285.2 812,292.5 850,298.1"/>
+    <polyline fill="none" stroke="#b3402f" stroke-width="3"
+      points="90,55 128,55.6 166,58.5 204,64.9 242,75.5 280,90.5 318,109.6 356,132 394,156.7 432,182.3 470,207.3 508,230.4 546,250.8 584,267.8 622,281.2 660,291.2 698,298.3 736,303.1 774,306.1 812,308 850,309"/>
+
+    <g stroke="#465a72" stroke-width="1.2" stroke-dasharray="3 3">
+      <line x1="519" y1="182.5" x2="519" y2="310"/>
+      <line x1="432" y1="182.5" x2="432" y2="310"/>
+    </g>
+    <g font-size="12.5" font-weight="700">
+      <text x="527" y="176" fill="#2c6fb5">工艺 A 中位 5.65 月</text>
+      <text x="300" y="300" fill="#b3402f">工艺 B 中位 4.50 月</text>
+    </g>
+    <g font-size="14" font-weight="700">
+      <text x="600" y="268" fill="#b3402f">S=e<tspan dy="-5" font-size="11">−1.8H(t)</tspan></text>
+      <text x="700" y="250" fill="#2c6fb5">S=e<tspan dy="-5" font-size="11">−H(t)</tspan></text>
+    </g>
+  </svg>
+  <div class="figcap"><b>怎么读</b>：纵轴是"还活着的比例" $S(t)$，横轴是时间。两条曲线旁标的就是上一座桥给出的函数——蓝线 $S(t)=e^{-H(t)}$（工艺 A 组，累积风险 $H$ 小），红线 $S(t)=e^{-1.8H(t)}$（工艺 B 组，风险 1.8 倍、累积风险也乘 1.8）。虚线 $S=0.5$ 处对应的时间就是<b>中位生存时间</b>——一半灯泡烧坏的时刻。工艺 A 组约 5.65 月，工艺 B 组只有约 4.50 月。<b>风险高 → 生存曲线掉得快 → 中位生存时间短</b>，这就是风险和时间的关系。</div>
+</div>
+
+<div class="plain">
+  <span class="tag">一句话接上风险和生存时间</span>
+  <p>风险 $h(t)$ 是"此刻的瞬时危险"，生存函数 $S(t)=e^{-\int_0^t h}$ 是"活过 $t$ 的概率"，中位生存时间是"生存率降到一半的时刻"。<b>风险定下来，后两者就都定下来了</b>——所以风险模型看起来没直接给出时间，其实时间信息全在里面，只要沿这座桥换算过来即可。</p>
+</div>
+
+<h2 id="coxapp">附录：Cox 比例风险模型</h2>
+<p>主干在"起点"一节提到 Cox 比例风险模型，这里把有关它的讲解集中讲一遍，不影响主干阅读。想跳过也没关系——主干只需要记住"一套参数走天下，树则每片叶子各估各的参数"这一句。</p>
+
+<div class="obs">
+  <span class="tag">先补一句：Cox 模型是什么</span>
+  <p>Cox 比例风险模型（Cox proportional hazards model）是生存分析里最经典、用得最广的模型——正是为"时间 + 删失"这类数据设计的。公式 $h(t\mid X)=h_0(t)e^{X\beta}$ 把风险拆成两块：$h_0(t)$ 是<b>基线风险</b>，随时间变化、但形状不必事先指定；$e^{X\beta}$ 由自变量决定，比如工艺 B 让风险乘上某个倍数。两块相乘，就是某个人在时刻 $t$ 的风险。</p>
+  <p>"比例风险"的名字也由此而来：任意两种情况的风险之比 $\dfrac{h(t\mid X_1)}{h(t\mid X_2)}=e^{(X_1-X_2)\beta}$ 里，基线 $h_0(t)$ 被约掉，比值<b>不随时间变</b>——"工艺 B 的风险是工艺 A 的 1.8 倍"这句话在随访的每一刻都成立。它只要求这个倍数恒定，却不规定基线风险长什么样，所以比指数模型灵活得多。这也正是主干里那句话的伏笔：全局模型"倍数一刀切"，而树能自动切出"不同情况风险不同"，冲的正是这个局限。</p>
+</div>
+
+<div class="obs">
+  <span class="tag">只有一个 β，1.8 倍是怎么来的</span>
+  <p>你可能会疑惑：Cox 模型里<b>只有一个参数 β</b>，那下面图里"上面这条是下面这条的 1.8 倍"到底是怎么做到的？答案是——<b>1.8 倍不是一个新参数，它就是这唯一的 β 经 $e^{\beta}$ 算出来的</b>。关键在两点。</p>
+  <p><b>第一，X 怎么取。</b>把"工艺"记成一个自变量 $X$：工艺 A 取 $X=0$，工艺 B 取 $X=1$。模型只有一个参数 $\beta$，两组共用同一条基线 $h_0(t)$，只是 $X$ 的取值不同。代进 $h(t\mid X)=h_0(t)e^{X\beta}$：</p>
+  <p class="note">工艺 A：$h(t\mid X=0)=h_0(t)e^{0}=h_0(t)$ （就是基线本身）<br>工艺 B：$h(t\mid X=1)=h_0(t)e^{\beta}=h_0(t)\,e^{\beta}$</p>
+  <p><b>第二，β 取什么值。</b>β 是从数据里估出来的一个具体数，估成多少，倍数就是 $e^{\beta}$ 多少。若估得 $\beta=\ln 1.8\approx 0.588$，则 $e^{\beta}=1.8$，于是工艺 B 组 $h_0(t)e^{\beta}=1.8\,h_0(t)$——正好是工艺 A 组的 1.8 倍。两组一除，$h_0(t)$ 被约掉：$\dfrac{h(t\mid X=1)}{h(t\mid X=0)}=\dfrac{h_0(t)e^{\beta}}{h_0(t)}=e^{\beta}=1.8$。想让它是 2 倍就令 $\beta=\ln 2\approx 0.693$，是 3 倍就令 $\beta=\ln 3\approx 1.099$——<b>一个 β 走天下，倍数全由它一个说了算</b>。</p>
+  <p>这也顺带解释了<b>为什么两条曲线形状完全一样</b>：两组共用同一条基线 $h_0(t)$（它决定形状），工艺 B 组只是在它上面整体乘了一个常数 $e^{\beta}=1.8$。乘常数只把曲线"抬高"，不改形状，所以两条线形状一模一样、竖直方向处处差同一个倍数——这就是"<b>比例风险</b>"里"比例"二字的由来。下面这张图，就是把 β 固定在 $\ln 1.8$ 这一处画出来的样子。</p>
+</div>
+
+<p>这个"比例风险"用图看最直观——两条曲线形状完全一样，竖直方向恒差一个固定倍数：
+
+  <div class="figure">
+    <svg viewBox="0 0 900 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cox 比例风险模型：工艺 A 组与工艺 B 组的风险曲线恒差 1.8 倍">
+      <defs>
+        <marker id="cox-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+      <g font-size="13" fill="#465a72">
+        <text x="470" y="28" font-size="16" font-weight="700" fill="#122033" text-anchor="middle">风险 h(t)：两条曲线形状相同，竖直方向恒差 1.8 倍</text>
+      </g>
+      <g stroke="#c9d5e2" stroke-width="1">
+        <line x1="90" y1="310" x2="860" y2="310"/>
+        <line x1="90" y1="55" x2="90" y2="310"/>
+        <line x1="90" y1="225" x2="860" y2="225" stroke-dasharray="3 4"/>
+        <line x1="90" y1="140" x2="860" y2="140" stroke-dasharray="3 4"/>
+        <line x1="90" y1="55" x2="860" y2="55" stroke-dasharray="3 4"/>
+      </g>
+      <g font-size="12.5" fill="#465a72">
+        <text x="82" y="314" text-anchor="end">0</text>
+        <text x="82" y="229" text-anchor="end">0.5</text>
+        <text x="82" y="144" text-anchor="end">1.0</text>
+        <text x="82" y="59" text-anchor="end">1.5</text>
+        <text x="90" y="330" text-anchor="middle">0</text>
+        <text x="242" y="330" text-anchor="middle">2</text>
+        <text x="394" y="330" text-anchor="middle">4</text>
+        <text x="546" y="330" text-anchor="middle">6</text>
+        <text x="698" y="330" text-anchor="middle">8</text>
+        <text x="850" y="330" text-anchor="middle">10</text>
+      </g>
+      <text x="470" y="360" font-size="13" fill="#465a72" text-anchor="middle">时间 t</text>
+      <text x="26" y="180" font-size="13" fill="#465a72" text-anchor="middle" transform="rotate(-90 26 180)">风险率 h(t)</text>
+
+      <polyline fill="none" stroke="#2c6fb5" stroke-width="3"
+        points="90,310 128,308.9 166,306.6 204,303.5 242,299.7 280,295.3 318,290.3 356,284.8 394,278.8 432,272.3 470,265.3 508,258 546,250.2 584,242.1 622,233.5 660,224.6 698,215.3 736,205.6 774,195.6 812,185.3 850,174.6"/>
+      <polyline fill="none" stroke="#b3402f" stroke-width="3"
+        points="90,310 128,308 166,303.9 204,298.3 242,291.4 280,283.5 318,274.5 356,264.6 394,253.8 432,242.1 470,229.6 508,216.4 546,202.4 584,187.7 622,172.3 660,156.2 698,139.5 736,122.1 774,104.2 812,85.6 850,66.4"/>
+
+      <g stroke="#465a72" stroke-width="1.5" marker-start="url(#cox-ah)" marker-end="url(#cox-ah)">
+        <line x1="622" y1="231" x2="622" y2="175"/>
+      </g>
+      <g font-size="13" font-weight="700" fill="#465a72">
+        <text x="634" y="205">1.8 倍</text>
+      </g>
+
+      <g font-size="15" font-weight="700">
+        <text x="700" y="165" fill="#b3402f">1.8h<tspan dy="4" font-size="11">0</tspan><tspan dy="-4">(t)</tspan></text>
+        <text x="780" y="210" fill="#2c6fb5">h<tspan dy="4" font-size="11">0</tspan><tspan dy="-4">(t)</tspan></text>
+      </g>
+    </svg>
+    <div class="figcap"><b>怎么读这张图</b>：函数名就标在各自曲线旁——蓝线是工艺 A 组的基线风险 $h_0(t)$，红线是工艺 B 组的 $1.8\,h_0(t)$。两条曲线形状一模一样，只是红线整体"抬高"——在任意时刻 $t$，两条线的高度之比都约等于 <b>1.8</b> 倍（图中标注处）。这就是"<b>比例风险</b>"：不同情况的风险按一个固定倍数相差，这个倍数不随时间改变。</div>
+  </div>
+
+<p class="note">图中两线的比值处处相同：不管早晚，工艺 B 组始终是工艺 A 组的 1.8 倍——这就是"比例风险"，倍数恒定、不随时间改变。</p>
+<footer>
+  本页是独立原理文档，配合 <code>02_按method展开.ipynb</code> 第 2.4 节使用。全文数字经 R 4.5 实跑核对：Kaplan–Meier 逐点吻合 <code>survfit</code>；按工艺、材料两种切法的偏差与相对事件率取自 rpart 实际输出（玩具算例放宽了 <code>minsplit</code> 与 <code>minbucket</code>）。公式用本地 MathJax 渲染。
+</footer>
+
+</div>
+<script>
+// 左侧导航：随滚动高亮当前章节
+(function(){
+  var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+  var targets=links.map(function(a){return document.querySelector(a.getAttribute('href'));}).filter(Boolean);
+  function activate(){
+    var y=window.scrollY+140, cur=targets[0];
+    targets.forEach(function(t){ if(t.offsetTop<=y) cur=t; });
+    links.forEach(function(a){ a.classList.toggle('active', a.getAttribute('href')==='#'+cur.id); });
+  }
+  window.addEventListener('scroll',activate,{passive:true});
+  window.addEventListener('load',activate);
+  links.forEach(function(a){ a.addEventListener('click',function(){
+    links.forEach(function(b){b.classList.remove('active');}); a.classList.add('active');
+  }); });
+  activate();
+})();
+</script>
+</body>
+</html>

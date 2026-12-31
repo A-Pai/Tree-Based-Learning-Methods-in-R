@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>剪枝的核心：每次剪掉最不划算的那棵子树</title>
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['\\(', '\\)'], ['$', '$']], displayMath: [['\\[', '\\]'], ['$$', '$$']], processEscapes: true },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+  svg: { fontCache: 'local' },
+  startup: { typeset: true }
+};
+</script>
+<script id="MathJax-script" src="mathjax/tex-svg.js"></script>
+<style>
+:root{--bg:#f7f9fc;--card:#fff;--ink:#1f2933;--muted:#64748b;--line:#d8dee6;--blue:#2563eb;--blue-bg:#eff6ff;--coral:#dc2626;--coral-bg:#fef2f2}
+*{box-sizing:border-box}
+body{margin:0;padding:26px 20px 50px;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.7}
+.wrap{max-width:1140px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px;letter-spacing:-.3px}
+h2{font-size:17px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid var(--blue)}
+.lead{color:var(--muted);margin:0 0 18px;font-size:13.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:18px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
+.formula{background:#f8fafc;border-left:3px solid var(--blue);padding:12px 16px;border-radius:0 8px 8px 0;font-size:14px;margin:10px 0 14px}
+.formula .eq-title{font-size:12px;font-weight:700;color:var(--blue);letter-spacing:.02em;margin-bottom:2px}
+.formula .eq{text-align:center;font-size:16px;overflow-x:auto;margin:4px 0 8px}
+.formula p{margin:6px 0}
+.formula .symgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:7px 14px;margin:10px 0}
+.formula .symitem{display:flex;gap:9px;align-items:baseline;font-size:13px;line-height:1.65;color:#334155}
+.formula .symitem .s{flex:0 0 auto;min-width:86px;text-align:center;font-weight:700;color:var(--blue);background:var(--blue-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.formula .sub{border-top:1px dashed var(--line);margin-top:10px;padding-top:9px;font-size:13px;color:#334155}
+.formula .sub + .sub{margin-top:8px;padding-top:8px}
+.formula .sub b{color:var(--ink)}
+.ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;font-size:13.5px;padding:6px 14px;border:1px solid var(--blue);border-radius:8px;background:var(--blue-bg);color:var(--blue);cursor:pointer}
+button:hover{background:#dbeafe}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--blue);color:#fff}
+button.primary:hover{background:#1d4ed8}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.chip{font-size:12px;padding:4px 9px;border:1px solid var(--line);border-radius:999px;background:#f8fafc;color:var(--muted);cursor:pointer}
+.chip:hover{border-color:var(--blue);color:var(--blue)}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.status{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12.5px;min-width:104px}
+.stat .k{color:var(--muted);display:block;font-size:11px}
+.stat .v{font-weight:700;font-size:17px}
+.stat.cut{background:var(--coral-bg);border-color:#fca5a5}
+.stat.cut .v{color:var(--coral)}
+.svgbox{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 4px}
+#treeFig{display:block;width:100%;min-width:940px;height:auto}
+mjx-container{display:inline-block;margin:0 2px}
+.formula .eq mjx-container{display:block;margin:0 auto}
+.explain{background:var(--coral-bg);border:1px solid #fecaca;border-radius:10px;padding:12px 16px;margin-top:14px;font-size:14px}
+.explain b{color:var(--coral)}
+.explain .why{margin-top:6px;color:#334155;font-size:13.5px}
+.rank{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.rank b{color:var(--ink)}
+code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:12.5px}
+.foot{font-size:13.5px;color:var(--muted);margin:12px 2px 0}
+.foot b{color:var(--ink)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin:12px 0}
+.tbl th,.tbl td{border:1px solid var(--line);padding:6px 9px;text-align:center}
+.tbl th{background:#f1f5f9;color:#334155;font-weight:600}
+.tbl td.l,.tbl th.l{text-align:left}
+.tbl tr:nth-child(even) td{background:#fafcff}
+.note{background:var(--blue-bg);border-left:3px solid var(--blue);border-radius:0 8px 8px 0;padding:10px 14px;margin:10px 0;font-size:13.5px}
+.note b{color:var(--ink)}
+.note ol,.note ul{margin:6px 0;padding-left:20px}
+.note li{margin:5px 0}
+.note p{margin:7px 0}
+.note .eq{text-align:center;margin:8px 0;font-size:14px}
+.note .eq mjx-container{display:block;margin:0 auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>剪枝的核心：每次剪掉「最不划算」的那棵子树</h1>
+<p class="lead">用 1.2.3 同一组模拟数据（两类各 10000 个样本，<code>set.seed(2)</code>）中 <code>prune(m, cp = 0.0019)</code> 得到的真实小树：15 个分裂、16 个叶子。下面 8 步剪枝的每一步，都对应 R 实算 <code>cptable</code> 的一行。</p>
+
+<div class="card">
+<h2>从 15 个分裂一步步剪到只剩根节点</h2>
+<div class="formula">
+<div class="eq-title">剪枝代价 / 子树效率（pruning cost / complexity）</div>
+<div class="eq">\[
+g(t)=\frac{\overbrace{R(t)-R\!\left(T_t\right)}^{\text{误差降低程度 ／ 塌缩后的误差增量}}}{\underbrace{\left|T_t\right|-1}_{\text{多出的叶节点数 ／ 省下的分裂数}}}
+\]</div>
+<p><b>一句话理解：</b>对每个内部节点 \(t\)，把整棵子树 \(T_t\) 塌缩成 1 个叶子，平均每少 1 个分裂要多付多少训练误差；反过来看，也就是从单个叶子 \(t\) 长出 \(T_t\) 时，<b>每多 1 个叶节点平均换来多少误差下降（效率）</b>。两种读法是同一个比值。每一步选全局 \(g(t)\) 最小（效率最低）的子树整棵塌缩，直到只剩根节点。</p>
+<div class="symgrid">
+  <div class="symitem"><span class="s">\(t\)</span><span>当前树中的任意<b>内部（分裂）节点</b>；叶子没有后代，不作为剪枝候选。</span></div>
+  <div class="symitem"><span class="s">\(T_t\)</span><span>以 \(t\) 为根的子树，包含 \(t\) 及其全部后代；剪枝时整棵一起塌缩成一个叶子。</span></div>
+  <div class="symitem"><span class="s">\(|T_t|\)</span><span>子树 \(T_t\) 的<b>叶子数</b>（Breiman 记号：\(|T|\) 计终端节点数）。塌缩后少了 \(|T_t|-1\) 个叶子；对二叉树，这恰好等于子树内部的分裂数，即 <code>cptable</code> 中 <code>nsplit</code> 减少的个数。</span></div>
+  <div class="symitem"><span class="s">\(R(t)\)</span><span>让 \(t\) 自己当叶子时的误差：分类树为 Gini 不纯度 \(1-\sum_k p_k^2\) 乘节点样本数（除以根节点误差后即 <code>rel error</code>），回归树为节点内残差平方和 SSE（同样归一化）。</span></div>
+  <div class="symitem"><span class="s">\(R(T_t)\)</span><span>保留原子树时，\(T_t\) 中所有叶子的误差之和 \(\sum_{v\in\mathrm{leaves}(T_t)}R(v)\)。</span></div>
+  <div class="symitem"><span class="s">\(R(t)-R(T_t)\)</span><span><b>分子＝误差变化量</b>：正着看是长出 \(T_t\) 带来的误差降低，反着看是塌缩后的误差上升（分裂只会降低不纯度，故 \(\ge 0\)）；越大说明子树的划分收益越高，越不划算剪。</span></div>
+  <div class="symitem"><span class="s">\(g(t)\)</span><span><b>整体＝单位复杂度的性价比</b>：误差变化量 ÷ 叶子（分裂）数变化量；\(g(t)\) 越小越不值，优先剪掉。</span></div>
+</div>
+<div class="sub"><b>为什么它等于 rpart 的临界 \(\alpha\)？</b>代价复杂度准则为
+\[
+R_{\alpha}(T)=R(T)+\alpha|T|\qquad\bigl(\text{等价地 }R(T)+\alpha\cdot\mathrm{nsplit}\bigr),
+\]
+其中 \(\alpha\ge 0\) 惩罚树的复杂度。把 \(T_t\) 塌缩成 1 个叶子，\(R\) 增加 \(R(t)-R(T_t)\)，而 \(|T|\) 减少 \(|T_t|-1\)。于是当且仅当
+\[
+R(t)-R(T_t)\le \alpha\bigl(|T_t|-1\bigr)\iff \alpha\ge g(t)
+\]
+时剪枝才不增大 \(R_\alpha(T)\)。所以 \(g(t)\) 正是节点 \(t\) 的子树被剪掉的<b>临界 \(\alpha\)</b>，也就是 <code>cptable</code> 中 CP 列数值的来源；按 \(g(t)\) 从小到大依次剪，等价于把 \(\alpha\) 从 0 连续调大。</div>
+<div class="sub"><b>用本页第 1 步验算：</b>起点 15 个分裂、<code>rel error = 0.4405</code>。节点 7 的子树有 3 个叶子 \(\{15,28,29\}\)，故 \(|T_7|-1=2\)（剪掉节点 7、14 两个分裂）。塌缩后 <code>rel error</code> 升到 0.4462，误差增量 \(0.4462-0.4405=0.0057\)，于是
+\[
+g(7)=\frac{0.0057}{2}=0.00285=\alpha_{\text{第 1 步}},
+\]
+即图中红框旁标注的 \(g=0.00285\)。</div>
+</div>
+
+<div class="ctrl">
+  <button id="prev">← 上一步</button>
+  <button id="next" class="primary">下一步 →</button>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div class="status">
+  <div class="stat"><span class="k">对应 cp 表 CP（即 \(\alpha\)）</span><span class="v" id="cpVal">0.0019</span></div>
+  <div class="stat"><span class="k">分裂数 nsplit</span><span class="v" id="nsVal">15</span></div>
+  <div class="stat"><span class="k">叶子数</span><span class="v" id="leafVal">16</span></div>
+  <div class="stat"><span class="k">相对训练误差 rel error</span><span class="v" id="relVal">0.4405</span></div>
+  <div class="stat cut"><span class="k">下一步将少掉的分裂</span><span class="v" id="cutVal">2</span></div>
+</div>
+
+<div class="svgbox"><svg id="treeFig" viewBox="0 0 1060 470" role="img"></svg></div>
+
+<div class="explain" id="explain"></div>
+<div class="rank" id="rank"></div>
+</div>
+
+<div class="card">
+<h2>CP 列与其余列的对应：为什么 <code>nsplit</code> 会跳变</h2>
+
+<div class="note">
+<b>先看懂 <code>cptable</code> 的一行代表什么：</b>每一行是一棵<b>完整的剪枝后子树</b>，不是一个候选节点。<code>CP</code> 是得到这棵树所需的临界 \(\alpha\)（本步被剪节点的 \(g(t)\)）；<code>nsplit</code> 是这棵树实际保留的内部节点（分裂）总数；<code>rel error</code> 是相对训练误差；<code>xerror</code> / <code>xstd</code> 是交叉验证误差及其标准误。
+</div>
+
+<table class="tbl">
+<thead><tr>
+  <th>位置</th><th>CP（临界 \(\alpha\)）</th><th><code>nsplit</code></th><th>本次少掉</th>
+  <th><code>rel error</code></th><th>CP × 少掉 ＝ 误差增量</th><th class="l">本步塌缩的子树根</th>
+</tr></thead>
+<tbody>
+  <tr><td>起点</td><td>0.0019</td><td>15</td><td>—</td><td>0.4405</td><td>—</td><td class="l">—（<code>prune(m, cp = 0.0019)</code> 的小树）</td></tr>
+  <tr><td>第 1 步</td><td>0.00285</td><td>13</td><td>−2</td><td>0.4462</td><td>0.0057</td><td class="l">7（连带内部节点 14）</td></tr>
+  <tr><td>第 2 步</td><td>0.00317</td><td>10</td><td>−3</td><td>0.4557</td><td>0.0095</td><td class="l">20（连带 41、83）</td></tr>
+  <tr><td>第 3 步</td><td>0.0043</td><td>9</td><td>−1</td><td>0.4600</td><td>0.0043</td><td class="l">43</td></tr>
+  <tr><td>第 4 步</td><td>0.00805</td><td>7</td><td>−2</td><td>0.4761</td><td>0.0161</td><td class="l">13（连带 26）</td></tr>
+  <tr><td>第 5 步</td><td>0.01005</td><td>5</td><td>−2</td><td>0.4962</td><td>0.0201</td><td class="l">6、3（\(g(t)\) 并列）</td></tr>
+  <tr><td>第 6 步</td><td>0.011</td><td>3</td><td>−2</td><td>0.5182</td><td>0.0220</td><td class="l">10、21（并列）</td></tr>
+  <tr><td>第 7 步</td><td>0.01385</td><td>1</td><td>−2</td><td>0.5459</td><td>0.0277</td><td class="l">2、5（并列）</td></tr>
+  <tr><td>第 8 步</td><td>0.4541</td><td>0</td><td>−1</td><td>1.0000</td><td>0.4541</td><td class="l">1（根节点）</td></tr>
+</tbody>
+</table>
+
+<div class="note">
+<b>列与列怎么对应：</b>
+<ul>
+<li>\(\mathrm{CP}\uparrow \iff \mathrm{nsplit}\downarrow\)：\(\alpha\) 是对叶子数的惩罚，门槛起得越高，保留的分裂越少，所以 CP 与 nsplit 反向单调。</li>
+<li>\(\mathrm{CP}\uparrow \iff \mathrm{rel\ error}\uparrow\)：每少一个分裂，训练误差按临界 \(\alpha\) 上涨；沿本页从大树往小树的方向，相邻两行恰好满足
+  <div class="eq">\[
+  R_{i+1}-R_i=\alpha_{i+1}\bigl(\mathrm{nsplit}_i-\mathrm{nsplit}_{i+1}\bigr)
+  \]</div>
+  表中最后一列逐行吻合（第 2 步 CP 显示为四舍五入的 0.00317，实算用 \(0.0031\overline{6}\)）。</li>
+<li><code>xerror</code> 与 <code>xstd</code> 不参与剪枝准则，而是用来<b>挑 CP</b> 的：交叉验证误差不保证随 CP 单调（大树可能过拟合、小树可能欠拟合），通常取 <code>xerror</code> 最小的行，或按 1-SE 规则选更简单的树。</li>
+</ul>
+</div>
+
+<div class="note">
+<b>为什么 <code>nsplit</code> 会跳变（15 → 13 → 10 → 9 → 7 → 5 → 3 → 1 → 0，而不是每次减 1）？</b><br>
+<b style="color:var(--blue)">核心原因：较大的子树可能效率更低。</b>\(g(t)\) 是<b>整棵子树的平均</b>效率，不是单个分裂的边际收益，也不随子树大小单调。一棵又深又宽的子树若靠许多小分裂才勉强多降一点误差，平均值就被摊薄，反而低于只含 1 个高效分裂的小子树；一旦它在全局比较中胜出（\(g(t)\) 最小），整棵塌缩就一次少掉 \(|T_t|-1\) 个分裂，<code>nsplit</code> 因而跳变。这就是 Breiman 的<b>最弱环节（weakest link）剪枝</b>：贪心，不保证给定分裂数下全局最优。
+<p><b>本页例证：</b>第 1 步胜出的节点 7 含 2 个分裂（7、14，\(g=0.00285\)）→ −2；第 2 步的节点 20 含 3 个分裂（20、41、83，\(g=0.00317\)）→ −3；第 3 步胜出的节点 43 只有 1 个分裂 → 只减 1。</p>
+<p><b>次要叠加因素：同一 CP 阈值批量剪掉多棵并列子树。</b>不同节点的 \(g(t)\) 经常并列相等（本页第 5、6、7 步都是两个节点并列最小），<code>rpart::prune()</code> 按 <code>complexity &lt;= cp</code> 一起剪，使跳变幅度进一步叠加。在 1.2.3 那棵充分生长的大树上（682 个分裂、47 个不同 <code>complexity</code> 值），相邻两行 <code>nsplit</code> 能一次减 5、32、64，即「大棵低效子树」为主、同值批量为辅。</p>
+所以 <code>nsplit</code> 的跳变量 ＝ <b>本步被剪掉的子树（根）一共含多少个分裂</b>，随「哪棵子树恰好最不划算」起伏，没有「每次减 1」或「按层整层剪」的规律。点击上方「下一步」时，红色虚线框里一次消失的分裂数，就是这一行 <code>nsplit</code> 的跳变量。
+</div>
+
+<div class="note">
+<b>怎样找到这条剪枝顺序？全局比较，但只排一次序</b>
+<p><b>比较范围是全局的：</b>候选池为整棵树全部 \(N\) 个内部节点——不分深浅（纵向跨多级）、不分左右分支（横向跨子树）；只看一条路径或某一层都找不到真正的最低值。但<b>不必把子树两两比较</b>：每个节点先归纳出一个标量（它生效的临界 CP），再在这个全局列表上取最小／排序，即「一次性把顺序排出来，再顺着这个顺序剪枝」。其依据是随 \(\alpha\) 增大，最优子树形成一条嵌套链
+  <div class="eq">\[
+  T_{\max}=T_0\supset T_1\supset\cdots\supset T_m=\{\text{根节点}\},\qquad m\le |T_{\max}|
+  \]</div>
+  所有 \(\alpha\) 只落进至多 \(|T_{\max}|\)（充分生长树的叶子数）个区间（rpart 官方说明第 4.1 节），这条由小到大的临界 CP 序列就是剪枝顺序。</p>
+<p><b>计算量分三步，主要开销不在剪枝：</b></p>
+<ol>
+<li><b>汇总</b>：每个子树的 \(R(T_t)\) 与叶子数 \(|T_t|\) 自底向上一次汇总，\(O(N)\)；</li>
+<li><b>打分（不能只算原始比值）</b>：后代先被剪会改变祖先的分子和分母，因此 rpart 的 <code>partition.c</code> 自底向上计算每个节点的 <code>complexity</code> 时已考虑「子节点先塌缩」的影响，<code>make_cp_list.c</code> 再自顶向下取 <code>min(自身, 父节点 CP)</code>（父节点先剪时它跟着一起消失）。以本页 15 分裂小树为例，根节点 1 若直接按充分生长状态算原始比值是 \((1.0000-0.4405)/15\approx0.0373\)，但它真正被剪的阈值是 0.4541（那时只剩 1 个分裂）；必须先算清这层纵向依赖，才得到可排序的全局临界值；</li>
+<li><b>排序</b>：去重排序 \(O(N\log N)\)（逐个取最小可做到 \(O(N)\)）即得 CP 列；<code>prune(m, cp)</code> 一次剪掉所有临界 CP <code>&lt;= cp</code> 的节点。若朴素地每步对全部存活节点重算，会是 \(O(mN)\le O(N^2)\)，上面的递推＋排序可以避免。</li>
+</ol>
+<p>本例大树 \(N=682\) 只有 47 个不同 CP，小树 \(N=15\) 只有 8 个；真正占时间的仍是长树时逐节点扫描所有变量与切点，以及为算 <code>xerror</code> 做的 10 折交叉验证（整棵树重长 10 次）。</p>
+</div>
+
+<div class="note">
+<b>由此也可知 <code>cptable</code> 为什么倒序排列：</b>每行 CP 是能得到该树的最小 \(\alpha\)，当 \(\alpha\in[\mathrm{CP}_i,\mathrm{CP}_{i+1})\) 时选中的都是同一棵树；\(\alpha\) 越大树越小，所以表按 CP 从大到小排：第 1 行 CP = 0.4541、nsplit = 0（只剩根节点），最后一行 CP = 0、nsplit = 682（充分生长的大树）——与上面从大树往小树剪的顺序正好相反。
+</div>
+</div>
+
+<p class="foot"><b>延伸：</b>同一套数据按 <code>cptable</code> 正向（从根节点长回大树）的 <code>nsplit</code> 跳变轨迹与实证核对，见同目录《剪枝与nsplit_图解.html》。</p>
+
+</div>
+<script>
+const TREE = [
+  {id:1, parent:null, leaf:false, n:20000, complexity:0.4541},
+  {id:2, parent:1, leaf:false, n:10689, complexity:0.01385},
+  {id:4, parent:2, leaf:true, n:4637, complexity:null},
+  {id:5, parent:2, leaf:false, n:6052, complexity:0.01385},
+  {id:10, parent:5, leaf:false, n:5593, complexity:0.011},
+  {id:20, parent:10, leaf:false, n:4155, complexity:0.003166666667},
+  {id:40, parent:20, leaf:true, n:2020, complexity:null},
+  {id:41, parent:20, leaf:false, n:2135, complexity:0.003166666667},
+  {id:82, parent:41, leaf:true, n:500, complexity:null},
+  {id:83, parent:41, leaf:false, n:1635, complexity:0.003166666667},
+  {id:166, parent:83, leaf:true, n:1066, complexity:null},
+  {id:167, parent:83, leaf:true, n:569, complexity:null},
+  {id:21, parent:10, leaf:false, n:1438, complexity:0.011},
+  {id:42, parent:21, leaf:true, n:318, complexity:null},
+  {id:43, parent:21, leaf:false, n:1120, complexity:0.0043},
+  {id:86, parent:43, leaf:true, n:393, complexity:null},
+  {id:87, parent:43, leaf:true, n:727, complexity:null},
+  {id:11, parent:5, leaf:true, n:459, complexity:null},
+  {id:3, parent:1, leaf:false, n:9311, complexity:0.01005},
+  {id:6, parent:3, leaf:false, n:4422, complexity:0.01005},
+  {id:12, parent:6, leaf:true, n:289, complexity:null},
+  {id:13, parent:6, leaf:false, n:4133, complexity:0.00805},
+  {id:26, parent:13, leaf:false, n:1003, complexity:0.00805},
+  {id:52, parent:26, leaf:true, n:653, complexity:null},
+  {id:53, parent:26, leaf:true, n:350, complexity:null},
+  {id:27, parent:13, leaf:true, n:3130, complexity:null},
+  {id:7, parent:3, leaf:false, n:4889, complexity:0.00285},
+  {id:14, parent:7, leaf:false, n:967, complexity:0.00285},
+  {id:28, parent:14, leaf:true, n:357, complexity:null},
+  {id:29, parent:14, leaf:true, n:610, complexity:null},
+  {id:15, parent:7, leaf:true, n:3922, complexity:null}
+];
+
+// 8 次剪枝，全部来自真实 cptable；cut 为本步要塌缩成叶子的内部节点（按剪的先后）
+const STEPS = [
+  {alpha:0.00285,        cut:[7],      nsplit:13, rel:0.4462, xerr:0.4567},
+  {alpha:0.003166666667, cut:[20],     nsplit:10, rel:0.4557, xerr:0.4654},
+  {alpha:0.0043,         cut:[43],     nsplit:9,  rel:0.4600, xerr:0.4648},
+  {alpha:0.00805,        cut:[13],     nsplit:7,  rel:0.4761, xerr:0.4800},
+  {alpha:0.01005,        cut:[6,3],    nsplit:5,  rel:0.4962, xerr:0.4980},
+  {alpha:0.011,          cut:[10,21],  nsplit:3,  rel:0.5182, xerr:0.5179},
+  {alpha:0.01385,        cut:[2,5],    nsplit:1,  rel:0.5459, xerr:0.5467},
+  {alpha:0.4541,         cut:[1],      nsplit:0,  rel:1.0000, xerr:1.0126}
+];
+const START = {nsplit:15, rel:0.4405, xerr:0.4507};
+
+const byId = {};
+const children = {};
+TREE.forEach(n => { byId[n.id] = n; children[n.id] = []; });
+TREE.forEach(n => { if (n.parent !== null) children[n.parent].push(n.id); });
+
+function descendants(id){
+  return [id].concat(children[id].flatMap(descendants));
+}
+const descCache = {};
+TREE.forEach(n => { descCache[n.id] = descendants(n.id); });
+
+// 固定布局：叶子按从左到右等距排列，剪枝只删除节点、不改位置，便于看清「树在原地一步一步变小」
+const POS = {};
+(function buildLayout(){
+  let leafIdx = 0;
+  function walk(id, depth){
+    const n = byId[id];
+    const y = 42 + depth * 52;
+    if (n.leaf){
+      const x = 44 + leafIdx * 64;
+      leafIdx++;
+      POS[id] = {x, y, depth};
+      return x;
+    }
+    const xs = children[id].map(c => walk(c, depth + 1));
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    POS[id] = {x, y, depth};
+    return x;
+  }
+  walk(1, 0);
+})();
+
+function stateAt(k){
+  const gone = new Set();
+  for (let s = 0; s < k; s++){
+    for (const root of STEPS[s].cut){
+      descCache[root].forEach(id => { if (id !== root) gone.add(id); });
+    }
+  }
+  const drawn = TREE.filter(n => !gone.has(n.id));
+  const isSplit = id => children[id].some(c => !gone.has(c));
+  const splits = drawn.filter(n => isSplit(n.id)).length;
+  return {gone, drawn, isSplit, splits};
+}
+
+function fmtG(v){
+  if (Math.abs(v - 0.003166666667) < 1e-9) return '0.00317';
+  return Number(v.toPrecision(4)).toString();
+}
+function fmt(v, d=4){ return Number(v).toFixed(d); }
+
+function txt(x, y, s, size=12, color='#475569', anchor='middle', weight='400'){
+  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="${anchor}" font-weight="${weight}">${s}</text>`;
+}
+
+let curStep = 0;
+function setStep(k){
+  k = Math.max(0, Math.min(STEPS.length, k));
+  curStep = k;
+  const st = stateAt(k);
+  const before = {nsplit: st.splits, rel: k === 0 ? START.rel : STEPS[k-1].rel};
+  const next = k < STEPS.length ? STEPS[k] : null;
+  const cur = k === 0 ? START : STEPS[k-1];
+
+  document.getElementById('cpVal').textContent = (k === 0 ? '0.0019' : fmtG(cur.alpha));
+  document.getElementById('nsVal').textContent = String(st.splits);
+  document.getElementById('leafVal').textContent = String(st.splits + 1);
+  document.getElementById('relVal').textContent = fmt(before.rel);
+  document.getElementById('cutVal').textContent = next ? String(before.nsplit - next.nsplit) : '—';
+  document.getElementById('prev').disabled = (k === 0);
+  document.getElementById('next').disabled = (k === STEPS.length);
+
+  document.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', i === k));
+
+  // 本步要剪掉的：cut 根节点的当前后代（消失）+ cut 根节点本身（由分裂变成叶子）
+  const doomed = new Set();
+  const roots = new Set();
+  if (next){
+    for (const r of next.cut){
+      roots.add(r);
+      descCache[r].forEach(id => { if (st.drawn.some(n => n.id === id) && id !== r) doomed.add(id); });
+    }
+  }
+
+  let s = `<rect x="0" y="0" width="1060" height="470" fill="#fff"/>`;
+  s += txt(530, 20, next
+    ? `第 ${k+1} 步：红色虚线框内是当前 g(t) 最小的子树，将被整棵塌缩成 1 个叶子`
+    : '剪到底了：只剩根节点，无法再剪', 13, '#334155', 'middle', '600');
+
+  // 虚线框：每个 cut 根及其当前还活着的后代
+  if (next){
+    for (const r of next.cut){
+      const nodes = descCache[r].filter(id => st.drawn.some(n => n.id === id));
+      const xs = nodes.map(id => POS[id].x), ys = nodes.map(id => POS[id].y);
+      const x0 = Math.min(...xs) - 22, x1 = Math.max(...xs) + 22;
+      const y0 = Math.min(...ys) - 20, y1 = Math.max(...ys) + 20;
+      s += `<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" rx="9" fill="rgba(220,38,38,.045)" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 4"/>`;
+    }
+  }
+
+  // 连线
+  st.drawn.forEach(n => {
+    children[n.id].forEach(c => {
+      if (st.gone.has(c)) return;
+      const p = POS[n.id], q = POS[c];
+      const hot = next && (roots.has(n.id) || doomed.has(n.id)) && (roots.has(c) || doomed.has(c));
+      s += `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${hot ? '#dc2626' : '#94a3b8'}" stroke-width="${hot ? 2.2 : 1.4}"/>`;
+    });
+  });
+
+  // 节点
+  st.drawn.forEach(n => {
+    const p = POS[n.id];
+    const split = st.isSplit(n.id);
+    const isRoot = next && roots.has(n.id);
+    const isDoomed = next && doomed.has(n.id);
+    const fill = (isRoot || isDoomed) ? '#fef2f2' : (split ? '#eff6ff' : '#f1f5f9');
+    const stroke = (isRoot || isDoomed) ? '#dc2626' : (split ? '#2563eb' : '#94a3b8');
+    const sw = (isRoot || isDoomed) ? 2.2 : 1.4;
+    const r = split ? 13 : 11;
+    s += `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+    s += txt(p.x, p.y + 3.3, String(n.id), r === 13 ? 9.5 : 9,
+      (isRoot || isDoomed) ? '#dc2626' : (split ? '#1d4ed8' : '#475569'), 'middle', '700');
+  });
+
+  // 在当前最小 g(t) 的根节点旁标注数值
+  if (next){
+    next.cut.forEach(r => {
+      const p = POS[r];
+      s += txt(p.x, p.y - 19, `g=${fmtG(byId[r].complexity)}`, 10, '#dc2626', 'middle', '700');
+    });
+  }
+  s += txt(530, 456, '蓝圈 = 仍可继续分裂的内部节点；灰圈 = 叶子；红圈 / 红框 = 本步要剪掉的子树', 11.5, '#64748b', 'middle');
+  document.getElementById('treeFig').innerHTML = s;
+
+  // 文字说明 + 当前所有候选 g(t) 的从小到大排序
+  const ex = document.getElementById('explain');
+  const rk = document.getElementById('rank');
+  function typesetNow(el){
+    if (window.MathJax && MathJax.typesetPromise){
+      MathJax.startup.promise.then(() => MathJax.typesetPromise([el])).catch(() => {});
+    }
+  }
+  if (!next){
+    ex.innerHTML = `<b>剪完了。</b>最后一步 \\(\\alpha = 0.4541\\) 时，连根节点 1 的 \\(g(1)=0.4541\\) 也扛不住惩罚，整棵树塌缩成 1 个叶子：nsplit 1 → 0，rel error 0.5459 → 1.0000（此时等于根节点误差）。`;
+    rk.innerHTML = '';
+  } else {
+    const removed = before.nsplit - next.nsplit;
+    const delta = next.rel - before.rel;
+    const cutNames = next.cut.map(id => `节点 ${id}`).join('、');
+    const deltaCheck = Math.abs(delta - removed * next.alpha) < 1e-4
+      ? `验算：少 ${removed} 个分裂，\\(\\Delta R = ${removed}\\times${fmtG(next.alpha)} = ${fmt(removed * next.alpha)}\\)，正好等于 rel error 从 ${fmt(before.rel)} 升到 ${fmt(next.rel)} 的差。`
+      : '';
+    const why = next.cut.length > 1
+      ? `这几个内部节点的 \\(g(t)\\) 并列最小（都是 ${fmtG(next.alpha)}），所以依次把它们各自的子树塌缩成叶子，共少 ${removed} 个分裂。`
+      : `节点 ${next.cut[0]} 下面的整棵子树（含 ${removed} 个分裂）当前 \\(g(t)\\) 最小，一次全剪掉，只把节点 ${next.cut[0]} 留作叶子——不是只剪一个叶子，也不是按层整层剪。`;
+    ex.innerHTML = `<b>第 ${k+1} 步（\\(\\alpha = ${fmtG(next.alpha)}\\)）：剪 ${cutNames} 的子树。</b> ${why}<br><span class="why">${deltaCheck}</span>`;
+
+    const groups = {};
+    st.drawn.forEach(n => {
+      if (st.isSplit(n.id)){
+        const g = fmtG(n.complexity);
+        (groups[g] = groups[g] || []).push(n.id);
+      }
+    });
+    const sorted = Object.keys(groups).sort((a,b) => Number(a) - Number(b));
+    const top = sorted.slice(0, 4).map((g, i) =>
+      `${i === 0 ? '<b>' : ''}${g}（节点 ${groups[g].join('、')}）${i === 0 ? '</b>' : ''}`).join('　→　');
+    rk.innerHTML = `当前 ${st.splits} 个内部节点的剪枝代价 \\(g(t)\\)，从小到大：${top}${sorted.length > 4 ? '　→　…' : ''}`;
+  }
+  typesetNow(ex);
+  typesetNow(rk);
+}
+
+function initChips(){
+  const box = document.getElementById('chips');
+  const labels = ['起点 15', '13', '10', '9', '7', '5', '3', '1', '0'];
+  labels.forEach((lab, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = lab;
+    b.addEventListener('click', () => setStep(i));
+    box.appendChild(b);
+  });
+}
+document.getElementById('prev').addEventListener('click', () => setStep(curStep - 1));
+document.getElementById('next').addEventListener('click', () => setStep(curStep + 1));
+initChips();
+setStep(0);
+</script>
+</body>
+</html>
